@@ -1,0 +1,53 @@
+name: letter
+# the daily letter: the day's sky as art, its words, what the day is good for, its opening for a work, and the transits
+# and the stone of one birth chart, sent by email each morning. started by the clock, or by hand from the Actions tab.
+#
+# PRIVATE BY DESIGN. The birth chart, the place, the address and the password live only in the repository's encrypted
+# secrets (Settings > Secrets and variables > Actions): NATAL_CHART, NEWSLETTER_PLACE, MAIL_TO, MAIL_APP_PASSWORD, and
+# MAIL_USER if the sender is not the public address below. Secrets reach only the two steps that need them; the scripts
+# print nothing but "built", "sent" or the name of a failed step; nothing is uploaded, nothing is committed. This
+# repository is public and its run logs with it: keep it that way, and never add a step that prints or uploads.
+on:
+  # 5:45 at the letter's place. GitHub's clock is UTC only, so it fires twice and build.mjs lets through only the run
+  # that is 5:45 there today: 04:45 UTC in central European winter time, 03:45 in summer. GitHub may start a run late
+  schedule:
+    - cron: '45 3 * * *'
+    - cron: '45 4 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: letter
+  cancel-in-progress: false
+jobs:
+  send:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
+        with:
+          node-version: 22
+      # nothing is installed: the app runs in the runner's own Chrome, driven over its debugging protocol
+      - name: write the letter
+        working-directory: siderarium
+        env:
+          NATAL_CHART: ${{ secrets.NATAL_CHART }}
+          NEWSLETTER_PLACE: ${{ secrets.NEWSLETTER_PLACE }}
+          NEWSLETTER_LANG: ${{ vars.NEWSLETTER_LANG }}
+          LETTER_CRON: ${{ github.event.schedule }}
+        run: node tools/newsletter/build.mjs "$RUNNER_TEMP/letter"
+      - name: send it
+        working-directory: siderarium
+        env:
+          MAIL_USER: ${{ secrets.MAIL_USER || 'siderarium@gmail.com' }}
+          MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+        run: |
+          if [ -f "$RUNNER_TEMP/letter/letter.html" ]; then python3 tools/newsletter/send.py "$RUNNER_TEMP/letter"; else echo "letter: nothing to send this run"; fi
+      - name: nothing left behind
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/letter"
