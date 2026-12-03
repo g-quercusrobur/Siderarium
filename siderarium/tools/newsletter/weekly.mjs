@@ -179,7 +179,7 @@ try {
   const P1 = (t, big) => `<div style="font:${big ? '500 22px/1.25' : '400 15px/1.5'} ${F};color:${big ? '#f1ede4' : '#d9d4c8'};margin-top:${big ? 6 : 4}px">${t}</div>`;
   const li = arr => arr.map(t => `<div style="font:400 15px/1.5 ${F};color:#d9d4c8;margin-top:6px">· ${t}</div>`).join('');
   const opW = { work: 'time to work', watch: 'time to watch', shelter: 'time to shelter' };
-  const subject = `${NAME} · the week of ${W.range} · ${W.word}`;
+  const subject = `Weekly from the macrocosmos · ${NAME} · the week of ${W.range}`;
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(subject)}</title></head>
 <body style="margin:0;background:#000"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#000"><tr><td align="center">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#0b0b0c">

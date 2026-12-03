@@ -151,7 +151,7 @@ try {
   const openLine = o ? `${o.planet} · ${o.when}${o.dayOf !== sky.date ? ` (${o.dayOf})` : ''}` : '';
   const openWhy = o ? [o.full ? W.full : '', o.angle === 'asc' ? W.rising : o.angle === 'mc' ? W.culminating : '', W.hourOf(o.planet), o.tier === 1 ? W.own : o.tier === 2 ? W.terms : ''].filter(Boolean).join(', ') : '';
   const app = 'https://siderarium.com/app/';
-  const subject = `Siderarium · ${sky.date} · ${sky.op}`;
+  const subject = `${LANG === 'es' ? 'Diario del macrocosmos' : 'Daily from the macrocosmos'} · ${sky.date}`;
   const H = (t, b) => `<tr><td style="padding:18px 24px 0"><div style="font:600 11px/1.4 -apple-system,Segoe UI,Helvetica,Arial,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#a39d8f">${esc(t)}</div>${b}</td></tr>`;
   const P1 = (t, big) => `<div style="font:${big ? '500 22px/1.25' : '400 15px/1.5'} -apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:${big ? '#f1ede4' : '#d9d4c8'};margin-top:${big ? 6 : 4}px">${t}</div>`;
   const small = t => `<div style="font:400 13px/1.5 -apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#a39d8f;margin-top:4px">${t}</div>`;
