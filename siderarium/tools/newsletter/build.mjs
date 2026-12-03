@@ -21,7 +21,7 @@ import path from 'node:path';
 
 const OUT = process.argv[2];
 let step = 'start';
-const fail = () => { console.log(`letter: failed at ${step}`); process.exit(1); };   // the step's name only: never what it was working on
+const fail = e => { console.log(`letter: failed at ${step}${e && e.safe ? ` (${e.safe})` : ''}`); process.exit(1); };   // the step, and for a line that could not be read which part: never its content
 process.on('uncaughtException', fail); process.on('unhandledRejection', fail);
 const LANG = process.env.NEWSLETTER_LANG === 'es' ? 'es' : 'en';
 

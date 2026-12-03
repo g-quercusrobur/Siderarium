@@ -20,7 +20,7 @@ import { placeOf, fromLocal, chartOf, dueNow, startApp } from './harness.mjs';
 
 const OUT = process.argv[2];
 let step = 'start';
-const fail = () => { console.log(`weekly: failed at ${step}`); process.exit(1); };
+const fail = e => { console.log(`weekly: failed at ${step}${e && e.safe ? ` (${e.safe})` : ''}`); process.exit(1); };   // the step, and for a line that could not be read which part: never its content
 process.on('uncaughtException', fail); process.on('unhandledRejection', fail);
 
 step = 'place';

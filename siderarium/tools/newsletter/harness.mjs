@@ -9,17 +9,26 @@ import { spawn } from 'node:child_process';
 export const APP = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
 const fold = s => String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 const gaz = (() => {
-  const L = fs.readFileSync(path.join(APP, 'data', 'places.txt'), 'utf8').split('\n'), tz = L[1].split('\t');
-  return L.slice(4).map(l => l.split('\t')).filter(f => f.length >= 8).map(f => ({ name: f[0], alt: f[1], cc: f[2], lat: +f[4], lon: +f[5], tz: tz[+f[6]], pop: +f[7] }));
+  const L = fs.readFileSync(path.join(APP, 'data', 'places.txt'), 'utf8').split('\n'), tz = L[1].split('\t'), a1 = {};
+  const af = L[3].split('\t'); for (let i = 0; i + 1 < af.length; i += 2) a1[af[i]] = af[i + 1];   // regions: "US.WY" -> Wyoming
+  return L.slice(4).map(l => l.split('\t')).filter(f => f.length >= 8).map(f => ({ name: f[0], alt: f[1], cc: f[2], a1: f[3], region: a1[f[2] + '.' + f[3]] || '', lat: +f[4], lon: +f[5], tz: tz[+f[6]], pop: +f[7] }));
 })();
 const validZone = z => { try { new Intl.DateTimeFormat('en', { timeZone: z }); return true; } catch (e) { return false; } };
+/* a failure that names what could not be read and nothing of what was in it: safe for a public log */
+export class Unread extends Error { constructor(what) { super(what); this.safe = what; } }
+/* a place as people write it: "Town", "Town, CC" (country), "Town, ST" (a US state), a region alone ("Wyoming": its
+   largest town), or "lat lon Zone/Name" */
 export function placeOf(txt) {
   const t = String(txt || '').trim();
   const m = t.match(/^(-?\d+(?:\.\d+)?)[ ,]+(-?\d+(?:\.\d+)?)\s+([A-Za-z_]+\/[A-Za-z_/+-]+)$/);
   if (m && validZone(m[3])) return { name: 'here', lat: +m[1], lon: +m[2], tz: m[3] };
-  const [nm, cc] = t.split(',').map(s => s.trim()), k = fold(nm);
-  const hits = gaz.filter(r => (fold(r.name) === k || (r.alt && fold(r.alt) === k)) && (!cc || r.cc === cc.toUpperCase()));
-  if (!hits.length) throw new Error('place');
+  const parts = t.split(',').map(s => s.trim()).filter(Boolean), k = fold(parts[0] || ''), q = (parts[1] || '').toUpperCase(), q2 = fold(parts.slice(1).join(' '));
+  const named = r => fold(r.name) === k || (r.alt && fold(r.alt) === k);
+  const within = r => !q || r.cc === q || (r.cc === 'US' && r.a1 === q) || fold(r.region) === q2 || (q === 'USA' && r.cc === 'US') || (q === 'UK' && r.cc === 'GB');
+  // a region named alone ("Wyoming", "Catalonia") is the region, not a small town of that name: its largest town stands for it
+  let hits = k ? gaz.filter(r => fold(r.region) === k && within(r)) : [];
+  if (!hits.length) hits = gaz.filter(r => named(r) && within(r));
+  if (!hits.length) throw new Unread('place not found in the list of towns');
   const r = hits.sort((a, b) => b.pop - a.pop)[0];          // the largest town of that name
   return { name: r.name, lat: r.lat, lon: r.lon, tz: r.tz };
 }
@@ -30,17 +39,29 @@ export function fromLocal(y, mo, d, h, mi, tz) {
     return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - ms; };
   let t = guess - off(guess); t = guess - off(t); return new Date(t);
 }
-/* a birth line, as people write it: an optional label and a colon ("AB: "), then 1975-04-23 or 23/04/1975 (also with
-   - or .), 15:30 or 15.30, an optional "at" or comma, then the town. the label is what the letter calls that person;
+/* a birth line, as people write it: an optional label and a colon ("AB: "), then the date (1975-04-23, 23/04/1975 with
+   / - or ., or 23 April 1975 and April 23, 1975 in English, Spanish or Italian), the time (15:30, 15.30, 3:30 pm; left
+   out, noon), an optional "at" or comma, then the place. the label is what the letter calls that person or company;
    it lives in the secret with the rest, never in the repository */
+const MONTHS = { jan: 1, ene: 1, gen: 1, feb: 2, mar: 3, apr: 4, abr: 4, may: 5, mag: 5, jun: 6, giu: 6, jul: 7, lug: 7, aug: 8, ago: 8, sep: 9, set: 9, oct: 10, ott: 10, nov: 11, dec: 12, dic: 12 };
 export function chartOf(line, id, fallback) {
-  let t = String(line || '').trim(), label = fallback;
+  let t = String(line || '').trim().replace(/\s+/g, ' '), label = fallback;
   const lm = t.match(/^([^:\d][^:]{0,23}):\s*(.+)$/); if (lm) { label = lm[1].trim(); t = lm[2]; }
-  const iso = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T,]+(?:at\s+)?(\d{1,2})[:.h](\d{2})[\s,]+(.+)$/i);
-  const dmy = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})[ ,]+(?:at\s+)?(\d{1,2})[:.h](\d{2})[\s,]+(.+)$/i);
-  const m = iso ? [iso[1], iso[2], iso[3], iso[4], iso[5], iso[6]] : dmy ? [dmy[3], dmy[2], dmy[1], dmy[4], dmy[5], dmy[6]] : null;
-  if (!m || +m[1] < 1 || +m[1] > 12 || +m[2] < 1 || +m[2] > 31 || +m[3] > 23 || +m[4] > 59) throw new Error('chart');
-  const [y, mo, d, h, mi, where] = [+m[0], +m[1], +m[2], +m[3], +m[4], m[5]];
+  let y, mo, d, rest;
+  let x;
+  if ((x = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:T|[ ,]+|$)(.*)$/))) [y, mo, d, rest] = [+x[1], +x[2], +x[3], x[4]];
+  else if ((x = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(?:[ ,]+|$)(.*)$/))) [y, mo, d, rest] = [+x[3], +x[2], +x[1], x[4]];
+  else if ((x = t.match(/^(\d{1,2})(?:st|nd|rd|th)? (?:de )?([A-Za-zÀ-ÿ]{3,})\.?,? (?:de )?(\d{4})(?:[ ,]+|$)(.*)$/i)) && MONTHS[fold(x[2]).slice(0, 3)]) [y, mo, d, rest] = [+x[3], MONTHS[fold(x[2]).slice(0, 3)], +x[1], x[4]];
+  else if ((x = t.match(/^([A-Za-zÀ-ÿ]{3,})\.? (\d{1,2})(?:st|nd|rd|th)?,? (\d{4})(?:[ ,]+|$)(.*)$/i)) && MONTHS[fold(x[1]).slice(0, 3)]) [y, mo, d, rest] = [+x[3], MONTHS[fold(x[1]).slice(0, 3)], +x[2], x[4]];
+  else throw new Unread('date not understood (write it as 1975-04-23 or 23/04/1975)');
+  if (mo < 1 || mo > 12 || d < 1 || new Date(Date.UTC(y, mo - 1, d)).getUTCDate() !== d) throw new Unread('date out of range');
+  rest = rest.replace(/^(?:at|a las|alle|ore)\s+/i, '');
+  let h = 12, mi = 0;
+  const tm = rest.match(/^(\d{1,2})(?:[:.h](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?(?=[\s,]|$)[\s,]*(.*)$/i);
+  if (tm && (tm[2] || tm[3])) { h = +tm[1]; mi = +(tm[2] || 0); const ap = (tm[3] || '').toLowerCase().replace(/\./g, ''); if (ap === 'pm' && h < 12) h += 12; if (ap === 'am' && h === 12) h = 0; rest = tm[4]; }
+  if (h > 23 || mi > 59) throw new Unread('time out of range');
+  const where = rest.replace(/^(?:in|en)\s+/i, '').trim();
+  if (!where) throw new Unread('no place after the date and time');
   const place = placeOf(where);
   const date = fromLocal(y, mo, d, h, mi, place.tz);
   return { id, name: label.replace(/[<>&"]/g, ''), date: date.toISOString(), place: { name: 'birthplace', lat: place.lat, lon: place.lon, tz: place.tz } };
