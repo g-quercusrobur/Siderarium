@@ -5,9 +5,10 @@
      NEWSLETTER_PLACE  the city whose days, hours and horizon the letter reads (a town of data/places.txt, or "lat lon Zone/Name")
      COMPANY_NAME      what the letter calls the company (default "the studio")
      COMPANY_CHART     optional, the company's founding moment as a birth line ("YYYY-MM-DD HH:MM Town"): the week's transits to it
+     WEEK_OF           optional, a day (YYYY-MM-DD) of the week to read, to look ahead; default: this week
      WEEKLY_CRON       the schedule that started the run (github.event.schedule); unset when started by hand
      CHROME_BIN        the browser (default: google-chrome)
-   writes <out>/letter.html, letter.txt, subject.txt and sky.jpg (Monday's sky at sunrise), the shape send.py sends.
+   writes <out>/letter.html, letter.txt, subject.txt and sky.jpg (the sky at the week's key moment), the shape send.py sends.
 
    The reading is the tradition's, kept plain: the significations of the planets (Lilly's, for affairs of trade and of
    making), the Moon void of course as the time not to begin (Lilly, Christian Astrology p. 122), Mercury retrograde
@@ -32,7 +33,8 @@ const company = process.env.COMPANY_CHART && String(process.env.COMPANY_CHART).t
 
 /* the week: this Monday to Sunday at the place (a run on another day reads the week that holds it) */
 step = 'week';
-const ymd = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: here.tz, year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short' }).formatToParts(new Date()).map(x => [x.type, x.value]));
+const asked = /^\d{4}-\d{2}-\d{2}$/.test(process.env.WEEK_OF || '') ? new Date(process.env.WEEK_OF + 'T12:00:00Z') : new Date();   // WEEK_OF: any day of another week, to look at it ahead
+const ymd = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: here.tz, year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short' }).formatToParts(asked).map(x => [x.type, x.value]));
 const back = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 }[ymd.weekday] || 0;
 const monday = new Date(Date.UTC(+ymd.year, +ymd.month - 1, +ymd.day - back));
 const days = [...Array(7).keys()].map(k => { const d = new Date(monday.getTime() + k * 864e5); return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() }; });
@@ -83,8 +85,8 @@ try {
       let pz = Math.floor(lon(k, a.start) / 30); for (let t = a.start + 3 * 3600e3; t <= a.end; t += 3 * 3600e3) { const z = Math.floor(lon(k, t) / 30); if (z !== pz) events.push({ t: refine(u => Math.floor(lon(k, u) / 30), t - 3 * 3600e3, t), txt: `${P(k)} enters ${i.sign(z)}`, k }); pz = z; } }
     const AE = window.Astronomy;
     for (const [ph, nm] of [[0, 'New Moon'], [180, 'Full Moon']]) { const r = AE.SearchMoonPhase(ph, AE.MakeTime(new Date(a.start)), 7); if (r && r.date.getTime() < a.end) events.push({ t: r.date.getTime(), txt: `${nm} in ${sign(ph === 0 ? lon('sun', r.date.getTime()) : lon('moon', r.date.getTime()))}`, k: 'moon' }); }
-    try { const se = AE.SearchGlobalSolarEclipse(new Date(a.start)); if (se.peak.date.getTime() < a.end) events.push({ t: se.peak.date.getTime(), txt: 'a solar eclipse', k: 'eclipse' }); } catch (e) { /* none */ }
-    try { const le = AE.SearchLunarEclipse(new Date(a.start)); if (le.peak.date.getTime() < a.end) events.push({ t: le.peak.date.getTime(), txt: 'a lunar eclipse', k: 'eclipse' }); } catch (e) { /* none */ }
+    try { const se = AE.SearchGlobalSolarEclipse(new Date(a.start)); if (se.peak.date.getTime() < a.end) events.push({ t: se.peak.date.getTime(), txt: `${i.cap1(se.kind)} solar eclipse in ${sign(lon('sun', se.peak.date.getTime()))}`, k: 'eclipse' }); } catch (e) { /* none */ }
+    try { const le = AE.SearchLunarEclipse(new Date(a.start)); if (le.peak.date.getTime() < a.end) events.push({ t: le.peak.date.getTime(), txt: `${i.cap1(le.kind)} lunar eclipse in ${sign(lon('moon', le.peak.date.getTime()))}`, k: 'eclipse' }); } catch (e) { /* none */ }
     events.sort((x, y) => x.t - y.t);
     /* the planets of the work, and how each stands this week */
     const mid = a.noons[3], stand = k => ({ k, sign: sign(lon(k, mid)), retro: spd(k, mid) < 0 || events.some(e => e.k === k && /retrograde/.test(e.txt)), tier: T.tierOf(k, lon(k, mid)) });
@@ -97,6 +99,32 @@ try {
         if (!o || x.orb < o.orb) pairs.set(key, { a: x.a, b: x.b, aspect: x.aspect, orb: x.orb, ms, power: x.power }); } });
     const aspects = [...pairs.values()].filter(x => ['mercury', 'venus', 'mars', 'jupiter', 'saturn', 'sun'].includes(x.a) || ['mercury', 'venus', 'mars', 'jupiter', 'saturn', 'sun'].includes(x.b)).sort((x, y) => y.power - x.power).slice(0, 3)
       .map(x => ({ txt: `${P(x.a)} ${i.aspect(x.aspect)} ${P(x.b)}`, day: dayW(x.ms), hard: x.aspect === 'square' || x.aspect === 'opposition' || (x.aspect === 'conjunction' && ['mars', 'saturn'].some(m => m === x.a || m === x.b)) }));
+    /* the key moment of the week, the instant its art is drawn at: an eclipse first, then the lunation, a station of
+       Mercury, Venus or Mars, a station of a slower planet, the Sun's ingress, another planet's ingress; with none of
+       these, the week's leading aspect at the minute it is exact */
+    const SIG = { sun: 'visibility and leadership', moon: 'the public and the mood', mercury: 'words, deals and contracts', venus: 'design, taste and relations', mars: 'drive, production and deadlines',
+      jupiter: 'growth, money and the law', saturn: 'structure, budgets and commitments', uranus: 'the sudden and the new', neptune: 'imagination and the unclear', pluto: 'power and deep change' };
+    const rank = e => e.k === 'eclipse' ? 100 : /New Moon/.test(e.txt) ? 85 : /Full Moon/.test(e.txt) ? 80 : /turns/.test(e.txt) ? (['mercury', 'venus', 'mars'].includes(e.k) ? 70 : 50) : /enters/.test(e.txt) ? (e.k === 'sun' ? 45 : 35) : 0;
+    const meaning = e => e.k === 'eclipse' ? 'an eclipse: a hidden turn in affairs; launch nothing that day, watch what it uncovers.'
+      : /New Moon/.test(e.txt) ? 'a beginning: the right moment to seed what the studio wants to grow this month.'
+      : /Full Moon/.test(e.txt) ? 'a culmination: finish, present, deliver; what was started two weeks ago comes to light.'
+      : /retrograde/.test(e.txt) ? `${P(e.k)} stands still and turns back: ${SIG[e.k]} go into review; rework rather than begin.`
+      : /direct/.test(e.txt) ? `${P(e.k)} stands still and moves forward again: ${SIG[e.k]} are free to go ahead.`
+      : /enters/.test(e.txt) ? `a change of tone in ${SIG[e.k]}.` : '';
+    let key = [...events].filter(e => rank(e) > 0).sort((x, y) => rank(y) - rank(x) || x.t - y.t)[0];
+    if (key) key = { t: key.t, what: key.txt, meaning: meaning(key) };
+    else {
+      const top = [...pairs.values()].sort((x, y) => y.power - x.power)[0];
+      if (top) {   // the minute it is exact: the separation from the aspect's angle, smallest over the week, hour by hour then to the minute
+        const ANG = { conjunction: 0, sextile: 60, square: 90, trine: 120, opposition: 180, quincunx: 150 }, ang = ANG[top.aspect] ?? 0;
+        const off = t => Math.abs(Math.abs(((lon(top.a, t) - lon(top.b, t) + 540) % 360) - 180) - ang);
+        let bt = a.start, bo = 1e9; for (let t = a.start; t < a.end; t += 3600e3) { const o = off(t); if (o < bo) { bo = o; bt = t; } }
+        for (let st2 = 1800e3; st2 >= 60e3; st2 /= 2) for (const t of [bt - st2, bt + st2]) { const o = off(t); if (o < bo) { bo = o; bt = t; } }
+        const hard = top.aspect === 'square' || top.aspect === 'opposition';
+        key = { t: bt, what: `${P(top.a)} ${i.aspect(top.aspect)} ${P(top.b)}`, meaning: `${hard ? 'a test between' : top.aspect === 'conjunction' ? 'a meeting of' : 'support between'} ${SIG[top.a]} and ${SIG[top.b]}.` };
+      } else key = { t: a.noons[0], what: 'Monday noon', meaning: 'a quiet week in the sky.' };
+    }
+    key.when = `${dayW(key.t)} ${hm(key.t)}`;
     /* the best days: the day's verdict, its ruler, the Moon's light and whether it is free in working hours (9 to 18) */
     const workVoid = d => voids.reduce((n, v) => { const a9 = d.ms - 3 * 3600e3, b18 = d.ms + 6 * 3600e3; return n + Math.max(0, Math.min(v.to, b18) - Math.max(v.from, a9)); }, 0) / 3600e3;
     const scored = daysOut.map(d => ({ ...d, voidH: workVoid(d), score: ({ work: 3, watch: 1, shelter: -2 }[d.op] || 0) + (['jupiter', 'venus', 'sun', 'mercury'].includes(d.ruler) ? 1 : 0) + (d.waxing ? 1 : 0) - Math.min(3, workVoid(d) / 2) - (events.some(e => e.k === 'eclipse' && Math.abs(e.t - d.ms) < 864e5) ? 3 : 0) }));
@@ -112,7 +140,7 @@ try {
       const tr = E.computeTransits(now, ns).filter(x => x.power > 0.04 && x.a !== 'moon' && !(x.a === x.b && ['jupiter', 'saturn', 'uranus', 'neptune', 'pluto'].includes(x.a) && x.aspect === 'conjunction')), inter = E.computeInteractions(now, ns, tr), gw = i.t('ui.grade');
       firm = { grade: i.cap1((gw && gw[inter.grade]) || inter.grade), top: tr.slice(0, 3).map(x => `${P(x.a)} ${i.aspect(x.aspect)} the founding ${i.planet(x.b)} · ${x.orb.toFixed(1)}°`) }; }
     return {
-      range: `${fmt(a.noons[0], { day: 'numeric', month: 'long' })} to ${fmt(a.noons[6], { day: 'numeric', month: 'long' })}`, word,
+      key, range: `${fmt(a.noons[0], { day: 'numeric', month: 'long' })} to ${fmt(a.noons[6], { day: 'numeric', month: 'long' })}`, word,
       business: [
         merc.retro ? `Mercury is retrograde in ${merc.sign}: review, revise and renegotiate; hold new contracts and launches until it turns.` : `Mercury moves direct in ${merc.sign}${tierW(merc.tier)}: ${merc.tier === -1 ? 'words carry, details slip: read twice before you send or sign.' : 'words and deals carry: a good week to pitch, write and close.'}`,
         `Jupiter in ${jup.sign}${jup.retro ? ', retrograde' : ''}${tierW(jup.tier)}: ${jup.retro ? 'growth comes from what you already have: existing clients, old leads.' : 'growth is open: ask for the bigger budget.'}`,
@@ -138,9 +166,8 @@ try {
 
   /* Monday's sky at sunrise, as art */
   step = 'art';
-  const rise = await run(n => { const pd = SD.talismans.Days(SD.app.S.place).of(n); return pd ? pd.rise : n; }, noons[0]);
   await view(1080, 1080);
-  await go(`${ORIGIN}/index.html?wall=1&mode=clock&${at}&t=${new Date(rise).toISOString()}`, 3500);
+  await go(`${ORIGIN}/index.html?wall=1&mode=clock&${at}&t=${new Date(W.key.t).toISOString()}`, 3500);   // the sky at the week's key moment
   const shot = await cdp('Page.captureScreenshot', { format: 'jpeg', quality: 86 });
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(path.join(OUT, 'sky.jpg'), Buffer.from(shot.data, 'base64'));
@@ -157,7 +184,8 @@ try {
 <body style="margin:0;background:#000"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#000"><tr><td align="center">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#0b0b0c">
 <tr><td style="padding:22px 24px 6px;font:500 12px/1.3 ${F};letter-spacing:.24em;color:#f1ede4">${esc(NAME.toUpperCase())} <span style="letter-spacing:.04em;color:#a39d8f;font-weight:400">· the week of ${esc(W.range)}</span></td></tr>
-<tr><td><img src="cid:sky" width="560" alt="Monday's sky at sunrise" style="display:block;width:100%;height:auto;border:0"></td></tr>
+<tr><td><img src="cid:sky" width="560" alt="${esc(`The sky at ${W.key.when}: ${W.key.what}`)}" style="display:block;width:100%;height:auto;border:0"></td></tr>
+<tr><td style="padding:12px 24px 0"><div style="font:600 11px/1.4 ${F};letter-spacing:.14em;text-transform:uppercase;color:#e8c66a">The key moment · ${esc(W.key.when)}</div><div style="font:500 17px/1.35 ${F};color:#f1ede4;margin-top:4px">${esc(W.key.what)}</div><div style="font:400 14px/1.5 ${F};color:#a39d8f;margin-top:2px">${esc(W.key.meaning.charAt(0).toUpperCase() + W.key.meaning.slice(1))}</div></td></tr>
 ${H('The week', P1(esc(W.word.charAt(0).toUpperCase() + W.word.slice(1)), true) + (W.events.length ? li(W.events.map(e => esc(`${e.day} ${e.at}: ${e.txt}`))) : ''))}
 ${H('Business', li(W.business.map(esc)))}
 ${H('Creative', li(W.creative.map(esc)))}
@@ -168,7 +196,7 @@ ${W.refrain.length ? H('Refrain from', li(W.refrain.map(esc))) : ''}
 ${W.firm ? H(`${NAME}'s own chart`, P1(`<b>${esc(W.firm.grade)}</b>`) + li(W.firm.top.map(esc))) : ''}
 <tr><td style="padding:22px 24px 26px;font:400 12px/1.5 ${F};color:#6f6a60">Siderarium · the week read from the sky over the studio, each Monday at six.</td></tr>
 </table></td></tr></table></body></html>`;
-  const text = [`${NAME.toUpperCase()} · THE WEEK OF ${W.range}`, '', W.word, ...W.events.map(e => `${e.day} ${e.at}: ${e.txt}`), '',
+  const text = [`${NAME.toUpperCase()} · THE WEEK OF ${W.range}`, '', `THE KEY MOMENT · ${W.key.when}: ${W.key.what}`, W.key.meaning, '', W.word, ...W.events.map(e => `${e.day} ${e.at}: ${e.txt}`), '',
     'BUSINESS', ...W.business, '', 'CREATIVE', ...W.creative, '', ...(W.aspects.length ? ['ASPECTS OF THE WEEK', ...W.aspects.map(x => `${x.day}: ${x.txt}`), ''] : []),
     'BEST DAYS', ...W.best.map(b => `${b.day} (${opW[b.op] || b.op}): ${b.work}`), '', 'DAY BY DAY', ...W.days.map(d => `${d.day}, ${d.ruler}, ${opW[d.op] || d.op}: ${d.work.split(':')[0]}`), '',
     ...(W.refrain.length ? ['REFRAIN FROM', ...W.refrain, ''] : []), ...(W.firm ? [`${NAME.toUpperCase()}'S OWN CHART`, W.firm.grade, ...W.firm.top, ''] : [])].join('\n');
