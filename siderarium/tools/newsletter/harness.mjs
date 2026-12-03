@@ -46,25 +46,31 @@ export function fromLocal(y, mo, d, h, mi, tz) {
 const MONTHS = { jan: 1, ene: 1, gen: 1, feb: 2, mar: 3, apr: 4, abr: 4, may: 5, mag: 5, jun: 6, giu: 6, jul: 7, lug: 7, aug: 8, ago: 8, sep: 9, set: 9, oct: 10, ott: 10, nov: 11, dec: 12, dic: 12 };
 export function chartOf(line, id, fallback) {
   let t = String(line || '').trim().replace(/\s+/g, ' '), label = fallback;
-  const lm = t.match(/^([^:\d][^:]{0,23}):\s*(.+)$/); if (lm) { label = lm[1].trim(); t = lm[2]; }
-  let y, mo, d, rest;
-  let x;
-  if ((x = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:T|[ ,]+|$)(.*)$/))) [y, mo, d, rest] = [+x[1], +x[2], +x[3], x[4]];
-  else if ((x = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(?:[ ,]+|$)(.*)$/))) [y, mo, d, rest] = [+x[3], +x[2], +x[1], x[4]];
-  else if ((x = t.match(/^(\d{1,2})(?:st|nd|rd|th)? (?:de )?([A-Za-zÀ-ÿ]{3,})\.?,? (?:de )?(\d{4})(?:[ ,]+|$)(.*)$/i)) && MONTHS[fold(x[2]).slice(0, 3)]) [y, mo, d, rest] = [+x[3], MONTHS[fold(x[2]).slice(0, 3)], +x[1], x[4]];
-  else if ((x = t.match(/^([A-Za-zÀ-ÿ]{3,})\.? (\d{1,2})(?:st|nd|rd|th)?,? (\d{4})(?:[ ,]+|$)(.*)$/i)) && MONTHS[fold(x[1]).slice(0, 3)]) [y, mo, d, rest] = [+x[3], MONTHS[fold(x[1]).slice(0, 3)], +x[2], x[4]];
-  else throw new Unread('date not understood (write it as 1975-04-23 or 23/04/1975)');
+  const M = '([A-Za-zÀ-ÿ]{3,})\\.?', mon = w => MONTHS[fold(w).slice(0, 3)];
+  // the date, wherever it stands in the line
+  const forms = [
+    [new RegExp('(\\d{4})[-/.](\\d{1,2})[-/.](\\d{1,2})'), x => [+x[1], +x[2], +x[3]]],                                  // 2026-10-16, 2026/10/16
+    [new RegExp('(\\d{1,2})[-/.](\\d{1,2})[-/.](\\d{4})'), x => +x[2] > 12 && +x[1] <= 12 ? [+x[3], +x[1], +x[2]] : [+x[3], +x[2], +x[1]]],   // 16/10/2026; 10/16/2026 when it can only be read so
+    [new RegExp('(\\d{1,2})(?:st|nd|rd|th)? (?:de )?' + M + ',? (?:de )?(\\d{4})', 'i'), x => mon(x[2]) ? [+x[3], mon(x[2]), +x[1]] : null],   // 16 October 2026, 16 de octubre de 2026
+    [new RegExp(M + ' (\\d{1,2})(?:st|nd|rd|th)?,? (\\d{4})', 'i'), x => mon(x[1]) ? [+x[3], mon(x[1]), +x[2]] : null],   // October 16, 2026
+  ];
+  let y, mo, d, at = -1, len = 0;
+  for (const [re, read] of forms) { const x = t.match(re); const v = x && read(x); if (v) { [y, mo, d] = v; at = x.index; len = x[0].length; break; } }
+  if (at < 0) throw new Unread('date not understood (write it as 1975-04-23 or 23/04/1975)');
   if (mo < 1 || mo > 12 || d < 1 || new Date(Date.UTC(y, mo - 1, d)).getUTCDate() !== d) throw new Unread('date out of range');
-  rest = rest.replace(/^(?:at|a las|alle|ore)\s+/i, '');
+  // before the date: the label ("AB:" or "AB"); after it: the time, if any, and the place
+  const before = t.slice(0, at).replace(/[:,\s]+$/, '').trim();
+  if (before) label = before;
+  let rest = t.slice(at + len).replace(/^[\s,]+/, '').replace(/^(?:at|a las|alle|ore)\s+/i, '');
   let h = 12, mi = 0;
   const tm = rest.match(/^(\d{1,2})(?:[:.h](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?(?=[\s,]|$)[\s,]*(.*)$/i);
   if (tm && (tm[2] || tm[3])) { h = +tm[1]; mi = +(tm[2] || 0); const ap = (tm[3] || '').toLowerCase().replace(/\./g, ''); if (ap === 'pm' && h < 12) h += 12; if (ap === 'am' && h === 12) h = 0; rest = tm[4]; }
   if (h > 23 || mi > 59) throw new Unread('time out of range');
-  const where = rest.replace(/^(?:in|en)\s+/i, '').trim();
+  const where = rest.replace(/^(?:in|en)\s+/i, '').replace(/^[\s,]+|[\s,.]+$/g, '').trim();
   if (!where) throw new Unread('no place after the date and time');
   const place = placeOf(where);
   const date = fromLocal(y, mo, d, h, mi, place.tz);
-  return { id, name: label.replace(/[<>&"]/g, ''), date: date.toISOString(), place: { name: 'birthplace', lat: place.lat, lon: place.lon, tz: place.tz } };
+  return { id, name: label.replace(/[<>&"]/g, '').slice(0, 24), date: date.toISOString(), place: { name: 'birthplace', lat: place.lat, lon: place.lon, tz: place.tz } };
 }
 
 /* the hour the letter is due: GitHub's clock knows only UTC, so a workflow fires once for each of the place's two times
