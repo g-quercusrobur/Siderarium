@@ -3,7 +3,7 @@ name: weekly
 # sent to the studio's address each Monday at 6:00, the place's own time. started by the clock, or by hand.
 #
 # PRIVATE BY DESIGN, as the daily letter: the address (WEEKLY_TO), the place (NEWSLETTER_PLACE), the mail login and, if
-# given, the company's founding moment (NATAL_CHART_HDW) are encrypted secrets; the script prints only "built", "sent"
+# given, the company's founding moment (NATAL_CHART_HDWLLC) are encrypted secrets; the script prints only "built", "sent"
 # or a failed step; nothing is uploaded or committed. The run logs of this public repository are public.
 on:
   # 6:00 at the place on Mondays: 05:00 UTC in central European winter time, 04:00 in summer. only the run that is 6:00
@@ -34,7 +34,7 @@ jobs:
         env:
           NEWSLETTER_PLACE: ${{ secrets.NEWSLETTER_PLACE }}
           COMPANY_NAME: Hippocrene Design Works
-          COMPANY_CHART: ${{ secrets.NATAL_CHART_HDW || secrets.COMPANY_CHART }}
+          COMPANY_CHART: ${{ secrets.NATAL_CHART_HDWLLC || secrets.NATAL_CHART_HDW || secrets.COMPANY_CHART }}
           WEEKLY_CRON: ${{ github.event.schedule }}
         run: node tools/newsletter/weekly.mjs "$RUNNER_TEMP/weekly"
       - name: send it
