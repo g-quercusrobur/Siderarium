@@ -3,6 +3,9 @@
    environment:
      NATAL_CHART       the birth moment and place, one line: "YYYY-MM-DD HH:MM Town" (local time of birth), or
                        "YYYY-MM-DD HH:MM Town, CC" (two-letter country), or "YYYY-MM-DD HH:MM lat lon Zone/Name"
+     PARTNER_CHART     optional, a second person's birth line in the same form: their day, and the pair's day
+     PAIR_TYPE         optional, what the two are to each other: partner (default), friend, colleague, parent, sibling, other
+                       (a birth line may begin with a label and a colon, "AB: ...": the letter calls the person so)
      NEWSLETTER_PLACE  the city whose sky and hours the letter reads: a town of data/places.txt, or "lat lon Zone/Name"
      NEWSLETTER_LANG   en (default) or es
      CHROME_BIN        the browser (default: google-chrome)
@@ -13,106 +16,43 @@
    and never reach a file of the repository, a log or an artifact. This script prints nothing but the name of the step
    that failed: no value, no message from an error, no stack. Chrome's own output is thrown away. The browser loads
    the app from a server on this machine only, and the app makes no request elsewhere (its content policy). */
-import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
-import { spawn } from 'node:child_process';
 
 const OUT = process.argv[2];
-const APP = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
 let step = 'start';
 const fail = () => { console.log(`letter: failed at ${step}`); process.exit(1); };   // the step's name only: never what it was working on
 process.on('uncaughtException', fail); process.on('unhandledRejection', fail);
 const LANG = process.env.NEWSLETTER_LANG === 'es' ? 'es' : 'en';
 
 /* ---------- places: the app's own gazetteer, read the way the app reads it ---------- */
-step = 'places';
-const fold = s => String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
-const gaz = (() => {
-  const L = fs.readFileSync(path.join(APP, 'data', 'places.txt'), 'utf8').split('\n'), tz = L[1].split('\t');
-  return L.slice(4).map(l => l.split('\t')).filter(f => f.length >= 8).map(f => ({ name: f[0], alt: f[1], cc: f[2], lat: +f[4], lon: +f[5], tz: tz[+f[6]], pop: +f[7] }));
-})();
-const validZone = z => { try { new Intl.DateTimeFormat('en', { timeZone: z }); return true; } catch (e) { return false; } };
-function placeOf(txt) {
-  const t = String(txt || '').trim();
-  const m = t.match(/^(-?\d+(?:\.\d+)?)[ ,]+(-?\d+(?:\.\d+)?)\s+([A-Za-z_]+\/[A-Za-z_/+-]+)$/);
-  if (m && validZone(m[3])) return { name: 'here', lat: +m[1], lon: +m[2], tz: m[3] };
-  const [nm, cc] = t.split(',').map(s => s.trim()), k = fold(nm);
-  const hits = gaz.filter(r => (fold(r.name) === k || (r.alt && fold(r.alt) === k)) && (!cc || r.cc === cc.toUpperCase()));
-  if (!hits.length) throw new Error('place');
-  const r = hits.sort((a, b) => b.pop - a.pop)[0];          // the largest town of that name
-  return { name: r.name, lat: r.lat, lon: r.lon, tz: r.tz };
-}
-/* a local wall time in a zone, as an instant: two corrections through the zone's own clock */
-function fromLocal(y, mo, d, h, mi, tz) {
-  const guess = Date.UTC(y, mo - 1, d, h, mi);
-  const off = ms => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(ms)).map(x => [x.type, x.value]));
-    return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - ms; };
-  let t = guess - off(guess); t = guess - off(t); return new Date(t);
-}
+import { APP, placeOf, fromLocal, chartOf, dueNow, startApp } from './harness.mjs';
 step = 'natal';
-const natal = (() => {
-  const t = String(process.env.NATAL_CHART || '').trim();
-  /* forgiving, as people write it: 1975-04-23 or 23/04/1975 (also with - or .), 15:30 or 15.30, an optional "at" or
-     comma, then the town */
-  const iso = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T,]+(?:at\s+)?(\d{1,2})[:.h](\d{2})[\s,]+(.+)$/i);
-  const dmy = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})[ ,]+(?:at\s+)?(\d{1,2})[:.h](\d{2})[\s,]+(.+)$/i);
-  const m = iso ? [iso[1], iso[2], iso[3], iso[4], iso[5], iso[6]] : dmy ? [dmy[3], dmy[2], dmy[1], dmy[4], dmy[5], dmy[6]] : null;
-  if (!m || +m[1] < 1 || +m[1] > 12 || +m[2] < 1 || +m[2] > 31 || +m[3] > 23 || +m[4] > 59) throw new Error('natal');
-  const [y, mo, d, h, mi, where] = [+m[0], +m[1], +m[2], +m[3], +m[4], m[5]];
-  const place = placeOf(where);
-  const date = fromLocal(y, mo, d, h, mi, place.tz);
-  // the chart's name is a mark the letter replaces with "you": the app names charts by their names, the letter speaks to its reader
-  return { id: 'letter1', name: 'NATALMARK', date: date.toISOString(), place: { name: 'birthplace', lat: place.lat, lon: place.lon, tz: place.tz } };
-})();
+// without a label the reader's chart is called by a mark the letter turns into "you"
+const natal = chartOf(process.env.NATAL_CHART, 'letter1', 'NATALMARK');
+step = 'partner';
+const partner = process.env.PARTNER_CHART && String(process.env.PARTNER_CHART).trim() ? chartOf(process.env.PARTNER_CHART, 'letter2', 'PARTNERMARK') : null;
+const PAIR_TYPE = ['partner', 'friend', 'colleague', 'parent', 'sibling', 'other'].includes(process.env.PAIR_TYPE) ? process.env.PAIR_TYPE : 'partner';
 step = 'place';
 const here = placeOf(process.env.NEWSLETTER_PLACE);
 /* GitHub's clock knows only UTC: the workflow fires twice, an hour apart, and only the run whose UTC time is 5:45 at the
    letter's place today writes (summer or winter time decides which). a run started by hand always writes */
 step = 'clock';
-const SEND_AT = { h: 5, m: 45 };
-if (process.env.LETTER_CRON) {
-  const [mi, hr] = process.env.LETTER_CRON.trim().split(/\s+/).map(Number), now = new Date();
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: here.tz, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), hr, mi))).map(x => [x.type, x.value]));
-  if (+p.hour !== SEND_AT.h || +p.minute !== SEND_AT.m) { console.log('letter: not this run'); process.exit(0); }
-}
+if (!dueNow(process.env.LETTER_CRON, here.tz, { h: 5, m: 45 })) { console.log('letter: not this run'); process.exit(0); }
 
 /* ---------- the app, served on this machine only ---------- */
-step = 'server';
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.txt': 'text/plain', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' };
-const server = http.createServer((req, res) => {
-  const u = decodeURIComponent(new URL(req.url, 'http://x').pathname), f = path.join(APP, u === '/' ? 'index.html' : u);
-  if (!f.startsWith(APP + path.sep) && f !== APP) { res.writeHead(403).end(); return; }
-  fs.readFile(f, (e, b) => { if (e) { res.writeHead(404).end(); return; } res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }).end(b); });
-});
-await new Promise(r => server.listen(0, '127.0.0.1', r));
-const ORIGIN = `http://127.0.0.1:${server.address().port}`;
-
-/* ---------- a headless Chrome, driven over its own debugging protocol: no package from npm ---------- */
-step = 'chrome';
-const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'letter-'));
-const chrome = spawn(process.env.CHROME_BIN || 'google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--mute-audio', '--no-first-run',
-  '--no-default-browser-check', '--disable-extensions', '--remote-debugging-port=0', `--user-data-dir=${prof}`, 'about:blank'], { stdio: 'ignore' });
-const port = await (async () => { for (let i = 0; i < 100; i++) { try { return +fs.readFileSync(path.join(prof, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch (e) { await new Promise(r => setTimeout(r, 100)); } } throw new Error('port'); })();
-const target = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
-const ws = new WebSocket(target.webSocketDebuggerUrl);
-await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; });
-let seq = 0; const waits = new Map(), loads = [];
-ws.onmessage = ev => { const m = JSON.parse(ev.data); if (m.id && waits.has(m.id)) { const w = waits.get(m.id); waits.delete(m.id); m.error ? w.no(new Error('cdp')) : w.ok(m.result); } else if (m.method === 'Page.loadEventFired') loads.splice(0).forEach(f => f()); };
-const cdp = (method, params = {}) => new Promise((ok, no) => { const id = ++seq; waits.set(id, { ok, no }); ws.send(JSON.stringify({ id, method, params })); });
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-await cdp('Page.enable');
-const go = async (url, settle = 2500) => { const loaded = new Promise(r => loads.push(r)); await cdp('Page.navigate', { url }); await loaded; await sleep(settle); };
-const run = async (fn, arg) => { const r = await cdp('Runtime.evaluate', { expression: `(${fn})(${JSON.stringify(arg)})`, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error('eval'); return r.result.value; };
-const view = (w, h) => cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+step = 'browser';
+const { ORIGIN, cdp, go, run, view, close } = await startApp();
 
 try {
   /* the chart, in this browser's own storage, as the app keeps it; the clock at the letter's place */
   step = 'storage';
   await view(1280, 900);
   await go(`${ORIGIN}/index.html?wall=1`, 800);
-  await run(a => { localStorage.clear(); localStorage.setItem('cw.natal', JSON.stringify(a.natal)); localStorage.setItem('cw.charts', JSON.stringify([a.natal])); localStorage.setItem('cw.lang', JSON.stringify(a.lang)); localStorage.setItem('cw.hint1', 'true'); }, { natal, lang: LANG });
+  const setCharts = (first, second) => run(a => { localStorage.clear(); localStorage.setItem('cw.natal', JSON.stringify(a.first)); localStorage.setItem('cw.charts', JSON.stringify(a.second ? [a.first, a.second] : [a.first]));
+    localStorage.setItem('cw.lang', JSON.stringify(a.lang)); localStorage.setItem('cw.hint1', 'true');
+    if (a.second) { localStorage.setItem('cw.pair', JSON.stringify(a.second.id)); localStorage.setItem('cw.pairType:' + [a.first.id, a.second.id].sort().join('|'), JSON.stringify(a.type)); } }, { first, second, lang: LANG, type: PAIR_TYPE });
+  await setCharts(natal, partner);
   const at = `lat=${here.lat}&lon=${here.lon}&tz=${encodeURIComponent(here.tz)}&name=${encodeURIComponent(here.name)}&lang=${LANG}`;
   /* the day the letter is for: today at the place. its sky is read at noon, the middle of the day the reader has ahead,
      not at the minute the letter happens to be written (before dawn) */
@@ -165,6 +105,34 @@ try {
       stone: stone ? [stone.querySelector('.verdict'), stone.querySelector('.note')].filter(Boolean).map(e => you(e.textContent)) : [] };
   }, LANG);
 
+  /* the other person's day: their transits, as their own Transits view reads them; then the two of them: the day's sky
+     against the pair's own chart (the composite), with the slow planets that stand on the pair's contacts */
+  let her = null, pair = null;
+  if (partner) {
+    step = 'partner day';
+    await setCharts(partner, natal);
+    await go(`${ORIGIN}/index.html?mode=synastry&${at}`);
+    her = await run(() => { const st = SD.app.S.state, c = SD.render.captionLines(st), plain = s => String(s || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+      return { grade: plain(c.state), title: plain(c.title) }; });
+    step = 'pair day';
+    await setCharts(natal, partner);
+    await go(`${ORIGIN}/index.html?mode=pair&${at}`);
+    pair = await run(lang => {
+      const E = SD.engine, i = SD.i18n, S = SD.app.S, st = S.state, comp = st.composite, plain = s => String(s || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+      const you = s => plain(s).replace(/NATALMARK[’']s/g, lang === 'es' ? 'tu' : 'your').replace(/NATALMARK/g, lang === 'es' ? 'tú' : 'you');
+      const c = SD.render.captionLines(st);
+      if (!comp) return { head: you(c.state), today: '', grade: '', active: [] };
+      const cur = E.compute(new Date(), S.place, { houses: S.houses });
+      const tr = E.computeTransits(cur, comp).filter(x => x.power > 0.04 && x.b !== 'ascendant' && x.b !== 'midheaven' && x.a !== 'moon');
+      const inter = E.computeInteractions(cur, comp, tr);
+      const words = i.t('ui.grade'), gw = g => (words && typeof words === 'object' && words[g]) || g;
+      const P = k => i.cap1(i.planet(k)), pt = k => i.planet(k);
+      const line = x => `${P(x.a)} ${i.aspect(x.aspect)} ${lang === 'es' ? 'el ' + pt(x.b) + ' compuesto' : 'the composite ' + pt(x.b)} · ${x.orb.toFixed(1)}°`;
+      const act = (st.synActive || []).slice(0, 2).map(x => { const h = x.hits[0]; return `${P(x.planet)} ${i.aspect(h.aspect)} ${h.who === 'a' ? st.pair.a : st.pair.b}${lang === 'es' ? '' : '’s'} ${pt(h.key)}`; }).map(you);
+      return { head: you(c.state), combo: you(c.title), grade: i.cap1(gw(inter.grade)), today: tr.slice(0, 2).map(line), active: act };
+    }, LANG);
+  }
+
   /* the sky as art: the wallpaper's square, the place's horizon, the moment of the letter */
   step = 'art';
   await view(1080, 1080);
@@ -176,8 +144,8 @@ try {
   /* ---------- the letter ---------- */
   step = 'write';
   const W = LANG === 'es'
-    ? { sun: (r, s) => `Sale el sol ${r} · se pone ${s}`, artAt: r => `el cielo al amanecer, ${r}`, asp: 'Aspectos del día', sky: 'El cielo de hoy', good: 'Bueno para', open: 'La apertura del día', you: 'Tus tránsitos', stone: 'Tu piedra de hoy', events: 'Hoy', full: 'una ventana de talismán completa', rising: 'ascendiendo', culminating: 'culminando', own: 'en su domicilio o exaltación', terms: 'en sus términos o triplicidad', hourOf: p => `en su propia hora`, dayOf: (p, a) => `Día de ${p} (${a})`, openApp: 'Abrir en Siderarium', openTr: 'Ver tus tránsitos', foot: 'Siderarium · escrito cada mañana a partir de tu propio cielo.' }
-    : { sun: (r, s) => `Sunrise ${r} · sunset ${s}`, artAt: r => `the sky at sunrise, ${r}`, asp: 'Aspects of the day', sky: 'The sky today', good: 'Good for', open: 'The opening of the day', you: 'Your transits', stone: 'Your stone today', events: 'Today', full: 'a full talisman window', rising: 'rising', culminating: 'culminating', own: 'in its own sign or exaltation', terms: 'in its terms or triplicity', hourOf: p => `in its own hour`, dayOf: (p, a) => `Day of ${p} (${a})`, openApp: 'Open in Siderarium', openTr: 'See your transits', foot: 'Siderarium · written each morning from your own sky.' };
+    ? { stoneN: n => `La piedra de ${n} hoy`, youN: n => `Los tránsitos de ${n}`, herDay: n => `El día de ${n}`, pairDay: (a, b) => `${a} y ${b} hoy`, pairStill: 'Sobre vuestros puntos', sun: (r, s) => `Sale el sol ${r} · se pone ${s}`, artAt: r => `el cielo al amanecer, ${r}`, asp: 'Aspectos del día', sky: 'El cielo de hoy', good: 'Bueno para', open: 'La apertura del día', you: 'Tus tránsitos', stone: 'Tu piedra de hoy', events: 'Hoy', full: 'una ventana de talismán completa', rising: 'ascendiendo', culminating: 'culminando', own: 'en su domicilio o exaltación', terms: 'en sus términos o triplicidad', hourOf: p => `en su propia hora`, dayOf: (p, a) => `Día de ${p} (${a})`, openApp: 'Abrir en Siderarium', openTr: 'Ver tus tránsitos', foot: 'Siderarium · escrito cada mañana a partir de tu propio cielo.' }
+    : { stoneN: n => `${n}’s stone today`, youN: n => `${n}’s transits`, herDay: n => `${n}’s day`, pairDay: (a, b) => `${a} and ${b} today`, pairStill: 'On your points', sun: (r, s) => `Sunrise ${r} · sunset ${s}`, artAt: r => `the sky at sunrise, ${r}`, asp: 'Aspects of the day', sky: 'The sky today', good: 'Good for', open: 'The opening of the day', you: 'Your transits', stone: 'Your stone today', events: 'Today', full: 'a full talisman window', rising: 'rising', culminating: 'culminating', own: 'in its own sign or exaltation', terms: 'in its terms or triplicity', hourOf: p => `in its own hour`, dayOf: (p, a) => `Day of ${p} (${a})`, openApp: 'Open in Siderarium', openTr: 'See your transits', foot: 'Siderarium · written each morning from your own sky.' };
   const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
   const o = sky.open;
   const openLine = o ? `${o.planet} · ${o.when}${o.dayOf !== sky.date ? ` (${o.dayOf})` : ''}` : '';
@@ -196,8 +164,10 @@ ${sky.riseTxt ? `<tr><td style="padding:10px 24px 0;font:500 14px/1.4 -apple-sys
 ${H(W.sky, P1(`${esc(sky.opLabel)} <b style="color:${sky.stateKey === 'work' ? '#6fcf8e' : sky.stateKey === 'avoid' ? '#ff7a5c' : '#e8c66a'}">${esc(sky.op)}</b>`, true) + P1(esc(sky.title)) + small(esc(sky.reason)) + (sky.asp.length > 1 ? small(`${esc(W.asp)}: ${esc(sky.asp.join(' · '))}`) : '') + (sky.events.length ? small(`${esc(W.events)}: ${esc(sky.events.join(' · '))}`) : ''))}
 ${H(W.good, P1(`<b>${esc(W.dayOf(sky.dayRuler, sky.dayAngel))}</b>: ${esc(sky.dayOffice)}.`))}
 ${o ? H(W.open, P1(`<b>${esc(openLine)}</b>`) + small(`${esc(openWhy)}. ${esc(o.angel)}: ${esc(o.office)}.`)) : ''}
-${H(W.you, P1(`<b>${esc(me.grade)}</b> · ${esc(me.title)}`) + (me.reason ? small(esc(me.reason)) : '') + (me.figure ? small(esc(me.figure)) : ''))}
-${me.stone.length ? H(W.stone, P1(`<b>${esc(me.stone[0])}</b>`) + me.stone.slice(1).map(s => small(esc(s))).join('')) : ''}
+${H(natal.name === 'NATALMARK' ? W.you : W.youN(natal.name), P1(`<b>${esc(me.grade)}</b> · ${esc(me.title)}`) + (me.reason ? small(esc(me.reason)) : '') + (me.figure ? small(esc(me.figure)) : ''))}
+${me.stone.length ? H(natal.name === 'NATALMARK' ? W.stone : W.stoneN(natal.name), P1(`<b>${esc(me.stone[0])}</b>`) + me.stone.slice(1).map(s => small(esc(s))).join('')) : ''}
+${her ? H(W.herDay(partner.name), P1(`<b>${esc(her.grade)}</b> · ${esc(her.title)}`)) : ''}
+${pair ? H(W.pairDay(natal.name === 'NATALMARK' ? (LANG === 'es' ? 'Tú' : 'You') : natal.name, partner.name), P1(`<b>${esc(pair.grade || pair.head)}</b>${pair.today.length ? ' · ' + esc(pair.today[0]) : ''}`) + (pair.today[1] ? small(esc(pair.today[1])) : '') + (pair.active.length ? small(`${esc(W.pairStill)}: ${esc(pair.active.join(' · '))}`) : '') + small(esc([pair.head, pair.combo].filter(Boolean).join(' · ')))) : ''}
 <tr><td style="padding:22px 24px 8px"><a href="${app}" style="display:inline-block;padding:10px 16px;border:1px solid #5b574f;border-radius:3px;color:#f1ede4;text-decoration:none;font:500 14px/1 -apple-system,Segoe UI,Helvetica,Arial,sans-serif">${esc(W.openApp)}</a>
 <a href="${app}?mode=synastry" style="display:inline-block;margin-left:8px;padding:10px 16px;border:1px solid #5b574f;border-radius:3px;color:#f1ede4;text-decoration:none;font:500 14px/1 -apple-system,Segoe UI,Helvetica,Arial,sans-serif">${esc(W.openTr)}</a></td></tr>
 <tr><td style="padding:14px 24px 26px;font:400 12px/1.5 -apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#6f6a60">${esc(W.foot)}</td></tr>
@@ -205,17 +175,16 @@ ${me.stone.length ? H(W.stone, P1(`<b>${esc(me.stone[0])}</b>`) + me.stone.slice
   const text = [`SIDERARIUM · ${sky.date}`, ...(sky.riseTxt ? [W.sun(sky.riseTxt, sky.setTxt)] : []), '', `${W.sky.toUpperCase()}`, `${sky.opLabel} ${sky.op}`, sky.title, sky.reason, ...(sky.asp.length > 1 ? [`${W.asp}: ${sky.asp.join(' · ')}`] : []), ...(sky.events.length ? [`${W.events}: ${sky.events.join(' · ')}`] : []), '',
     W.good.toUpperCase(), `${W.dayOf(sky.dayRuler, sky.dayAngel)}: ${sky.dayOffice}.`, '',
     ...(o ? [W.open.toUpperCase(), openLine, `${openWhy}. ${o.angel}: ${o.office}.`, ''] : []),
-    W.you.toUpperCase(), `${me.grade} · ${me.title}`, me.reason, me.figure, '',
-    ...(me.stone.length ? [W.stone.toUpperCase(), ...me.stone, ''] : []), app].filter(l => l !== undefined).join('\n');
+    (natal.name === 'NATALMARK' ? W.you : W.youN(natal.name)).toUpperCase(), `${me.grade} · ${me.title}`, me.reason, me.figure, '',
+    ...(me.stone.length ? [(natal.name === 'NATALMARK' ? W.stone : W.stoneN(natal.name)).toUpperCase(), ...me.stone, ''] : []),
+    ...(her ? [W.herDay(partner.name).toUpperCase(), `${her.grade} · ${her.title}`, ''] : []),
+    ...(pair ? [W.pairDay(natal.name === 'NATALMARK' ? (LANG === 'es' ? 'Tú' : 'You') : natal.name, partner.name).toUpperCase(), [pair.grade || pair.head, ...pair.today].join(' · '), ...(pair.active.length ? [`${W.pairStill}: ${pair.active.join(' · ')}`] : []), [pair.head, pair.combo].filter(Boolean).join(' · '), ''] : []), app].filter(l => l !== undefined).join('\n');
   fs.writeFileSync(path.join(OUT, 'letter.html'), html);
   fs.writeFileSync(path.join(OUT, 'letter.txt'), text);
   fs.writeFileSync(path.join(OUT, 'subject.txt'), subject);
   step = 'done';
 } finally {
-  try { ws.close(); } catch (e) { /* closed */ }
-  try { chrome.kill('SIGKILL'); } catch (e) { /* gone */ }
-  server.close();
-  try { fs.rmSync(prof, { recursive: true, force: true }); } catch (e) { /* the runner is thrown away anyway */ }
+  close();
 }
 console.log('letter: built');
 process.exit(0);

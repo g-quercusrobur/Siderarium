@@ -1,0 +1,50 @@
+name: weekly
+# the Monday letter for the company: the week's business and creative weather, the best days and what to refrain from.
+# sent to the studio's address each Monday at 6:00, the place's own time. started by the clock, or by hand.
+#
+# PRIVATE BY DESIGN, as the daily letter: the address (WEEKLY_TO), the place (NEWSLETTER_PLACE), the mail login and, if
+# given, the company's founding moment (COMPANY_CHART) are encrypted secrets; the script prints only "built", "sent"
+# or a failed step; nothing is uploaded or committed. The run logs of this public repository are public.
+on:
+  # 6:00 at the place on Mondays: 05:00 UTC in central European winter time, 04:00 in summer. only the run that is 6:00
+  # there writes (weekly.mjs); GitHub may start a run late
+  schedule:
+    - cron: '0 4 * * 1'
+    - cron: '0 5 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: weekly
+  cancel-in-progress: false
+jobs:
+  send:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
+        with:
+          node-version: 22
+      - name: write the letter
+        working-directory: siderarium
+        env:
+          NEWSLETTER_PLACE: ${{ secrets.NEWSLETTER_PLACE }}
+          COMPANY_NAME: Hippocrene Design Works
+          COMPANY_CHART: ${{ secrets.COMPANY_CHART }}
+          WEEKLY_CRON: ${{ github.event.schedule }}
+        run: node tools/newsletter/weekly.mjs "$RUNNER_TEMP/weekly"
+      - name: send it
+        working-directory: siderarium
+        env:
+          MAIL_USER: ${{ secrets.MAIL_USER || 'siderarium@gmail.com' }}
+          MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
+          MAIL_TO: ${{ secrets.WEEKLY_TO }}
+        run: |
+          if [ -f "$RUNNER_TEMP/weekly/letter.html" ]; then python3 tools/newsletter/send.py "$RUNNER_TEMP/weekly"; else echo "weekly: nothing to send this run"; fi
+      - name: nothing left behind
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/weekly"
