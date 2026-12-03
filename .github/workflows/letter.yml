@@ -3,7 +3,7 @@ name: letter
 # and the stone of one birth chart, sent by email each morning. started by the clock, or by hand from the Actions tab.
 #
 # PRIVATE BY DESIGN. The birth chart, the place, the address and the password live only in the repository's encrypted
-# secrets (Settings > Secrets and variables > Actions): NATAL_CHART, PARTNER_CHART (optional), NEWSLETTER_PLACE, MAIL_TO,
+# secrets (Settings > Secrets and variables > Actions): NATAL_CHART, NATAL_CHART_NCP (the second person, optional), NEWSLETTER_PLACE, MAIL_TO,
 # MAIL_APP_PASSWORD, and
 # MAIL_USER if the sender is not the public address below. Secrets reach only the two steps that need them; the scripts
 # print nothing but "built", "sent" or the name of a failed step; nothing is uploaded, nothing is committed. This
@@ -37,7 +37,7 @@ jobs:
         working-directory: siderarium
         env:
           NATAL_CHART: ${{ secrets.NATAL_CHART }}
-          PARTNER_CHART: ${{ secrets.PARTNER_CHART }}
+          PARTNER_CHART: ${{ secrets.NATAL_CHART_NCP || secrets.PARTNER_CHART }}
           PAIR_TYPE: ${{ vars.PAIR_TYPE }}
           NEWSLETTER_PLACE: ${{ secrets.NEWSLETTER_PLACE }}
           NEWSLETTER_LANG: ${{ vars.NEWSLETTER_LANG }}

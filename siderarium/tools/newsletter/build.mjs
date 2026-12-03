@@ -31,7 +31,7 @@ step = 'natal';
 // without a label the reader's chart is called by a mark the letter turns into "you"
 const natal = chartOf(process.env.NATAL_CHART, 'letter1', 'NATALMARK');
 step = 'partner';
-const partner = process.env.PARTNER_CHART && String(process.env.PARTNER_CHART).trim() ? chartOf(process.env.PARTNER_CHART, 'letter2', 'PARTNERMARK') : null;
+const partner = process.env.PARTNER_CHART && String(process.env.PARTNER_CHART).trim() ? chartOf(process.env.PARTNER_CHART, 'letter2', 'Partner') : null;
 const PAIR_TYPE = ['partner', 'friend', 'colleague', 'parent', 'sibling', 'other'].includes(process.env.PAIR_TYPE) ? process.env.PAIR_TYPE : 'partner';
 step = 'place';
 const here = placeOf(process.env.NEWSLETTER_PLACE);
