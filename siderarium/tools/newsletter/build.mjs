@@ -54,9 +54,15 @@ function fromLocal(y, mo, d, h, mi, tz) {
 step = 'natal';
 const natal = (() => {
   const t = String(process.env.NATAL_CHART || '').trim();
-  const m = t.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})\s+(.+)$/); if (!m) throw new Error('natal');
-  const place = placeOf(m[6]);
-  const date = fromLocal(+m[1], +m[2], +m[3], +m[4], +m[5], place.tz);
+  /* forgiving, as people write it: 1975-04-23 or 23/04/1975 (also with - or .), 15:30 or 15.30, an optional "at" or
+     comma, then the town */
+  const iso = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T,]+(?:at\s+)?(\d{1,2})[:.h](\d{2})[\s,]+(.+)$/i);
+  const dmy = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})[ ,]+(?:at\s+)?(\d{1,2})[:.h](\d{2})[\s,]+(.+)$/i);
+  const m = iso ? [iso[1], iso[2], iso[3], iso[4], iso[5], iso[6]] : dmy ? [dmy[3], dmy[2], dmy[1], dmy[4], dmy[5], dmy[6]] : null;
+  if (!m || +m[1] < 1 || +m[1] > 12 || +m[2] < 1 || +m[2] > 31 || +m[3] > 23 || +m[4] > 59) throw new Error('natal');
+  const [y, mo, d, h, mi, where] = [+m[0], +m[1], +m[2], +m[3], +m[4], m[5]];
+  const place = placeOf(where);
+  const date = fromLocal(y, mo, d, h, mi, place.tz);
   // the chart's name is a mark the letter replaces with "you": the app names charts by their names, the letter speaks to its reader
   return { id: 'letter1', name: 'NATALMARK', date: date.toISOString(), place: { name: 'birthplace', lat: place.lat, lon: place.lon, tz: place.tz } };
 })();
