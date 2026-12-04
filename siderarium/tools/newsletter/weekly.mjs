@@ -16,7 +16,7 @@
    verdict of each day at noon (time to work, to watch, to shelter). It prints nothing but "built" or the failed step. */
 import fs from 'node:fs';
 import path from 'node:path';
-import { placeOf, fromLocal, chartOf, dueNow, startApp } from './harness.mjs';
+import { placeOf, fromLocal, chartOf, dueNow, startApp, sentToday, due } from './harness.mjs';
 
 const OUT = process.argv[2];
 let step = 'start';
@@ -27,6 +27,8 @@ step = 'place';
 const here = placeOf(process.env.NEWSLETTER_PLACE);
 step = 'clock';
 if (!dueNow(process.env.WEEKLY_CRON, here.tz, { h: 6, m: 0 })) { console.log('weekly: not this run'); process.exit(0); }
+step = 'once a week';
+if ((process.env.WEEKLY_CRON || process.env.LETTER_AUTO === 'true') && await sentToday(here.tz)) { console.log('weekly: already sent today'); process.exit(0); }
 step = 'company';
 const NAME = String(process.env.COMPANY_NAME || 'the studio').replace(/[<>&"]/g, '').trim().slice(0, 60) || 'the studio';
 const company = process.env.COMPANY_CHART && String(process.env.COMPANY_CHART).trim() ? chartOf(process.env.COMPANY_CHART, 'firm1', NAME) : null;
@@ -206,5 +208,6 @@ ${W.firm ? H(`${NAME}'s own chart`, P1(`<b>${esc(W.firm.grade)}</b>`) + li(W.fir
 } finally {
   close();
 }
+due();
 console.log('weekly: built');
 process.exit(0);

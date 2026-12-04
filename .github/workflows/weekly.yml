@@ -11,9 +11,16 @@ on:
   schedule:
     - cron: '0 4 * * 1'
     - cron: '0 5 * * 1'
+  # started by an outside clock (it passes auto: true, and a letter already sent today is not sent again), or by hand
   workflow_dispatch:
+    inputs:
+      auto:
+        description: 'started by a clock (send at most once a day)'
+        required: false
+        default: 'false'
 permissions:
   contents: read
+  actions: read       # to see whether today's letter already went out
 concurrency:
   group: weekly
   cancel-in-progress: false
@@ -30,21 +37,25 @@ jobs:
         with:
           node-version: 22
       - name: write the letter
+        id: write
         working-directory: siderarium
         env:
           NEWSLETTER_PLACE: ${{ secrets.NEWSLETTER_PLACE }}
           COMPANY_NAME: Hippocrene Design Works
           COMPANY_CHART: ${{ secrets.NATAL_CHART_HDWLLC || secrets.NATAL_CHART_HDW || secrets.COMPANY_CHART }}
           WEEKLY_CRON: ${{ github.event.schedule }}
+          LETTER_AUTO: ${{ inputs.auto }}
+          LETTER_WORKFLOW: weekly.yml
+          GITHUB_TOKEN: ${{ github.token }}
         run: node tools/newsletter/weekly.mjs "$RUNNER_TEMP/weekly"
       - name: send it
+        if: steps.write.outputs.due == 'true'
         working-directory: siderarium
         env:
           MAIL_USER: ${{ secrets.MAIL_USER || 'siderarium@gmail.com' }}
           MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
           MAIL_TO: ${{ secrets.WEEKLY_TO || secrets.MAIL_TO }}   # the studio's address; until it is set, the letter's own reader
-        run: |
-          if [ -f "$RUNNER_TEMP/weekly/letter.html" ]; then python3 tools/newsletter/send.py "$RUNNER_TEMP/weekly"; else echo "weekly: nothing to send this run"; fi
+        run: python3 tools/newsletter/send.py "$RUNNER_TEMP/weekly"
       - name: nothing left behind
         if: always()
         run: rm -rf "$RUNNER_TEMP/weekly"

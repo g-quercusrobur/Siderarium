@@ -82,6 +82,29 @@ export function dueNow(cron, tz, want) {
   return +p.hour === want.h && +p.minute === want.m;
 }
 
+/* sent already today? GitHub's own schedule is late or skips runs, so a letter may be started by its clock, by an
+   outside clock and by hand: any automatic start after the first that sent today stops here. it asks GitHub, with the
+   run's own read-only token, for this workflow's runs of the day and looks for one whose send step succeeded. a start
+   by hand (no LETTER_AUTO) always sends */
+export async function sentToday(tz) {
+  const repo = process.env.GITHUB_REPOSITORY, token = process.env.GITHUB_TOKEN, wf = process.env.LETTER_WORKFLOW, me = process.env.GITHUB_RUN_ID;
+  if (!repo || !token || !wf) return false;
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const since = new Date(new Date(day + 'T00:00:00Z').getTime() - 864e5).toISOString().slice(0, 10);   // the day before in UTC: the local day may start then
+  const api = async u => { const r = await fetch(`https://api.github.com/repos/${repo}/${u}`, { headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' } }); if (!r.ok) throw new Unread('could not ask GitHub for today\'s runs'); return r.json(); };
+  const runs = (await api(`actions/workflows/${wf}/runs?created=%3E%3D${since}&per_page=50`)).workflow_runs || [];
+  for (const run of runs) {
+    if (String(run.id) === String(me)) continue;
+    const local = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(run.created_at));
+    if (local !== day) continue;
+    const jobs = (await api(`actions/runs/${run.id}/jobs`)).jobs || [];
+    if (jobs.some(j => (j.steps || []).some(s => s.name === 'send it' && s.conclusion === 'success'))) return true;
+  }
+  return false;
+}
+/* the run tells the workflow it has a letter to send: the send step runs only then */
+export function due() { if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'due=true\n'); }
+
 /* the app on a server of this machine only, and a Chrome to read it with */
 export async function startApp() {
   const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.txt': 'text/plain', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' };

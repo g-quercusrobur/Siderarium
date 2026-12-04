@@ -14,9 +14,16 @@ on:
   schedule:
     - cron: '45 3 * * *'
     - cron: '45 4 * * *'
+  # started by an outside clock (it passes auto: true, and a letter already sent today is not sent again), or by hand
   workflow_dispatch:
+    inputs:
+      auto:
+        description: 'started by a clock (send at most once a day)'
+        required: false
+        default: 'false'
 permissions:
   contents: read
+  actions: read       # to see whether today's letter already went out
 concurrency:
   group: letter
   cancel-in-progress: false
@@ -34,6 +41,7 @@ jobs:
           node-version: 22
       # nothing is installed: the app runs in the runner's own Chrome, driven over its debugging protocol
       - name: write the letter
+        id: write
         working-directory: siderarium
         env:
           NATAL_CHART: ${{ secrets.NATAL_CHART }}
@@ -42,15 +50,18 @@ jobs:
           NEWSLETTER_PLACE: ${{ secrets.NEWSLETTER_PLACE }}
           NEWSLETTER_LANG: ${{ vars.NEWSLETTER_LANG }}
           LETTER_CRON: ${{ github.event.schedule }}
+          LETTER_AUTO: ${{ inputs.auto }}
+          LETTER_WORKFLOW: letter.yml
+          GITHUB_TOKEN: ${{ github.token }}
         run: node tools/newsletter/build.mjs "$RUNNER_TEMP/letter"
       - name: send it
+        if: steps.write.outputs.due == 'true'
         working-directory: siderarium
         env:
           MAIL_USER: ${{ secrets.MAIL_USER || 'siderarium@gmail.com' }}
           MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
           MAIL_TO: ${{ secrets.MAIL_TO }}
-        run: |
-          if [ -f "$RUNNER_TEMP/letter/letter.html" ]; then python3 tools/newsletter/send.py "$RUNNER_TEMP/letter"; else echo "letter: nothing to send this run"; fi
+        run: python3 tools/newsletter/send.py "$RUNNER_TEMP/letter"
       - name: nothing left behind
         if: always()
         run: rm -rf "$RUNNER_TEMP/letter"

@@ -26,7 +26,7 @@ process.on('uncaughtException', fail); process.on('unhandledRejection', fail);
 const LANG = process.env.NEWSLETTER_LANG === 'es' ? 'es' : 'en';
 
 /* ---------- places: the app's own gazetteer, read the way the app reads it ---------- */
-import { APP, placeOf, fromLocal, chartOf, dueNow, startApp } from './harness.mjs';
+import { APP, placeOf, fromLocal, chartOf, dueNow, startApp, sentToday, due } from './harness.mjs';
 step = 'natal';
 // without a label the reader's chart is called by a mark the letter turns into "you"
 const natal = chartOf(process.env.NATAL_CHART, 'letter1', 'NATALMARK');
@@ -39,6 +39,8 @@ const here = placeOf(process.env.NEWSLETTER_PLACE);
    letter's place today writes (summer or winter time decides which). a run started by hand always writes */
 step = 'clock';
 if (!dueNow(process.env.LETTER_CRON, here.tz, { h: 5, m: 45 })) { console.log('letter: not this run'); process.exit(0); }
+step = 'once a day';
+if ((process.env.LETTER_CRON || process.env.LETTER_AUTO === 'true') && await sentToday(here.tz)) { console.log('letter: already sent today'); process.exit(0); }
 
 /* ---------- the app, served on this machine only ---------- */
 step = 'browser';
@@ -186,5 +188,6 @@ ${pair ? H(W.pairDay(natal.name === 'NATALMARK' ? (LANG === 'es' ? 'Tú' : 'You'
 } finally {
   close();
 }
+due();
 console.log('letter: built');
 process.exit(0);
