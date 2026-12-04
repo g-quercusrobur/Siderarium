@@ -3,8 +3,7 @@
    environment:
      NATAL_CHART       the birth moment and place, one line: "YYYY-MM-DD HH:MM Town" (local time of birth), or
                        "YYYY-MM-DD HH:MM Town, CC" (two-letter country), or "YYYY-MM-DD HH:MM lat lon Zone/Name"
-     PARTNER_CHART     optional, a second person's birth line in the same form: their day, and the pair's day
-     PAIR_TYPE         optional, what the two are to each other: partner (default), friend, colleague, parent, sibling, other
+     PARTNER_CHART     optional, a second person's birth line in the same form: their day
                        (a birth line may begin with a label and a colon, "AB: ...": the letter calls the person so)
      NEWSLETTER_PLACE  the city whose sky and hours the letter reads: a town of data/places.txt, or "lat lon Zone/Name"
      NEWSLETTER_LANG   en (default) or es
@@ -32,7 +31,7 @@ step = 'natal';
 const natal = chartOf(process.env.NATAL_CHART, 'letter1', 'NATALMARK');
 step = 'partner';
 const partner = process.env.PARTNER_CHART && String(process.env.PARTNER_CHART).trim() ? chartOf(process.env.PARTNER_CHART, 'letter2', 'Partner') : null;
-const PAIR_TYPE = ['partner', 'friend', 'colleague', 'parent', 'sibling', 'other'].includes(process.env.PAIR_TYPE) ? process.env.PAIR_TYPE : 'partner';
+const PAIR_TYPE = 'other';   // the two charts sit side by side in this browser's storage only to read each one's day
 step = 'place';
 const here = placeOf(process.env.NEWSLETTER_PLACE);
 /* GitHub's clock knows only UTC: the workflow fires twice, an hour apart, and only the run whose UTC time is 5:45 at the
@@ -107,32 +106,14 @@ try {
       stone: stone ? [stone.querySelector('.verdict'), stone.querySelector('.note')].filter(Boolean).map(e => you(e.textContent)) : [] };
   }, LANG);
 
-  /* the other person's day: their transits, as their own Transits view reads them; then the two of them: the day's sky
-     against the pair's own chart (the composite), with the slow planets that stand on the pair's contacts */
-  let her = null, pair = null;
+  /* the other person's day: their transits, as their own Transits view reads them */
+  let her = null;
   if (partner) {
     step = 'partner day';
     await setCharts(partner, natal);
     await go(`${ORIGIN}/index.html?mode=synastry&${at}`);
     her = await run(() => { const st = SD.app.S.state, c = SD.render.captionLines(st), plain = s => String(s || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
       return { grade: plain(c.state), title: plain(c.title) }; });
-    step = 'pair day';
-    await setCharts(natal, partner);
-    await go(`${ORIGIN}/index.html?mode=pair&${at}`);
-    pair = await run(lang => {
-      const E = SD.engine, i = SD.i18n, S = SD.app.S, st = S.state, comp = st.composite, plain = s => String(s || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-      const you = s => plain(s).replace(/NATALMARK[’']s/g, lang === 'es' ? 'tu' : 'your').replace(/NATALMARK/g, lang === 'es' ? 'tú' : 'you');
-      const c = SD.render.captionLines(st);
-      if (!comp) return { head: you(c.state), today: '', grade: '', active: [] };
-      const cur = E.compute(new Date(), S.place, { houses: S.houses });
-      const tr = E.computeTransits(cur, comp).filter(x => x.power > 0.04 && x.b !== 'ascendant' && x.b !== 'midheaven' && x.a !== 'moon');
-      const inter = E.computeInteractions(cur, comp, tr);
-      const words = i.t('ui.grade'), gw = g => (words && typeof words === 'object' && words[g]) || g;
-      const P = k => i.cap1(i.planet(k)), pt = k => i.planet(k);
-      const line = x => `${P(x.a)} ${i.aspect(x.aspect)} ${lang === 'es' ? 'el ' + pt(x.b) + ' compuesto' : 'the composite ' + pt(x.b)} · ${x.orb.toFixed(1)}°`;
-      const act = (st.synActive || []).slice(0, 2).map(x => { const h = x.hits[0]; return `${P(x.planet)} ${i.aspect(h.aspect)} ${h.who === 'a' ? st.pair.a : st.pair.b}${lang === 'es' ? '' : '’s'} ${pt(h.key)}`; }).map(you);
-      return { head: you(c.state), combo: you(c.title), grade: i.cap1(gw(inter.grade)), today: tr.slice(0, 2).map(line), active: act };
-    }, LANG);
   }
 
   /* the sky as art: the wallpaper's square, the place's horizon, the moment of the letter */
@@ -146,8 +127,8 @@ try {
   /* ---------- the letter ---------- */
   step = 'write';
   const W = LANG === 'es'
-    ? { stoneN: n => `La piedra de ${n} hoy`, youN: n => `Los tránsitos de ${n}`, herDay: n => `El día de ${n}`, pairDay: (a, b) => `${a} y ${b} hoy`, pairStill: 'Sobre vuestros puntos', sun: (r, s) => `Sale el sol ${r} · se pone ${s}`, artAt: r => `el cielo al amanecer, ${r}`, asp: 'Aspectos del día', sky: 'El cielo de hoy', good: 'Bueno para', open: 'La apertura del día', you: 'Tus tránsitos', stone: 'Tu piedra de hoy', events: 'Hoy', full: 'una ventana de talismán completa', rising: 'ascendiendo', culminating: 'culminando', own: 'en su domicilio o exaltación', terms: 'en sus términos o triplicidad', hourOf: p => `en su propia hora`, dayOf: (p, a) => `Día de ${p} (${a})`, openApp: 'Abrir en Siderarium', openTr: 'Ver tus tránsitos', foot: 'Siderarium · escrito cada mañana a partir de tu propio cielo.' }
-    : { stoneN: n => `${n}’s stone today`, youN: n => `${n}’s transits`, herDay: n => `${n}’s day`, pairDay: (a, b) => `${a} and ${b} today`, pairStill: 'On your points', sun: (r, s) => `Sunrise ${r} · sunset ${s}`, artAt: r => `the sky at sunrise, ${r}`, asp: 'Aspects of the day', sky: 'The sky today', good: 'Good for', open: 'The opening of the day', you: 'Your transits', stone: 'Your stone today', events: 'Today', full: 'a full talisman window', rising: 'rising', culminating: 'culminating', own: 'in its own sign or exaltation', terms: 'in its terms or triplicity', hourOf: p => `in its own hour`, dayOf: (p, a) => `Day of ${p} (${a})`, openApp: 'Open in Siderarium', openTr: 'See your transits', foot: 'Siderarium · written each morning from your own sky.' };
+    ? { stoneN: n => `La piedra de ${n} hoy`, youN: n => `Los tránsitos de ${n}`, herDay: n => `El día de ${n}`, sun: (r, s) => `Sale el sol ${r} · se pone ${s}`, artAt: r => `el cielo al amanecer, ${r}`, asp: 'Aspectos del día', sky: 'El cielo de hoy', good: 'Bueno para', open: 'La apertura del día', you: 'Tus tránsitos', stone: 'Tu piedra de hoy', events: 'Hoy', full: 'una ventana de talismán completa', rising: 'ascendiendo', culminating: 'culminando', own: 'en su domicilio o exaltación', terms: 'en sus términos o triplicidad', hourOf: p => `en su propia hora`, dayOf: (p, a) => `Día de ${p} (${a})`, openApp: 'Abrir en Siderarium', openTr: 'Ver tus tránsitos', foot: 'Siderarium · escrito cada mañana a partir de tu propio cielo.' }
+    : { stoneN: n => `${n}’s stone today`, youN: n => `${n}’s transits`, herDay: n => `${n}’s day`, sun: (r, s) => `Sunrise ${r} · sunset ${s}`, artAt: r => `the sky at sunrise, ${r}`, asp: 'Aspects of the day', sky: 'The sky today', good: 'Good for', open: 'The opening of the day', you: 'Your transits', stone: 'Your stone today', events: 'Today', full: 'a full talisman window', rising: 'rising', culminating: 'culminating', own: 'in its own sign or exaltation', terms: 'in its terms or triplicity', hourOf: p => `in its own hour`, dayOf: (p, a) => `Day of ${p} (${a})`, openApp: 'Open in Siderarium', openTr: 'See your transits', foot: 'Siderarium · written each morning from your own sky.' };
   const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
   const o = sky.open;
   const openLine = o ? `${o.planet} · ${o.when}${o.dayOf !== sky.date ? ` (${o.dayOf})` : ''}` : '';
@@ -169,7 +150,6 @@ ${o ? H(W.open, P1(`<b>${esc(openLine)}</b>`) + small(`${esc(openWhy)}. ${esc(o.
 ${H(natal.name === 'NATALMARK' ? W.you : W.youN(natal.name), P1(`<b>${esc(me.grade)}</b> · ${esc(me.title)}`) + (me.reason ? small(esc(me.reason)) : '') + (me.figure ? small(esc(me.figure)) : ''))}
 ${me.stone.length ? H(natal.name === 'NATALMARK' ? W.stone : W.stoneN(natal.name), P1(`<b>${esc(me.stone[0])}</b>`) + me.stone.slice(1).map(s => small(esc(s))).join('')) : ''}
 ${her ? H(W.herDay(partner.name), P1(`<b>${esc(her.grade)}</b> · ${esc(her.title)}`)) : ''}
-${pair ? H(W.pairDay(natal.name === 'NATALMARK' ? (LANG === 'es' ? 'Tú' : 'You') : natal.name, partner.name), P1(`<b>${esc(pair.grade || pair.head)}</b>${pair.today.length ? ' · ' + esc(pair.today[0]) : ''}`) + (pair.today[1] ? small(esc(pair.today[1])) : '') + (pair.active.length ? small(`${esc(W.pairStill)}: ${esc(pair.active.join(' · '))}`) : '') + small(esc([pair.head, pair.combo].filter(Boolean).join(' · ')))) : ''}
 <tr><td style="padding:22px 24px 8px"><a href="${app}" style="display:inline-block;padding:10px 16px;border:1px solid #5b574f;border-radius:3px;color:#f1ede4;text-decoration:none;font:500 14px/1 -apple-system,Segoe UI,Helvetica,Arial,sans-serif">${esc(W.openApp)}</a>
 <a href="${app}?mode=synastry" style="display:inline-block;margin-left:8px;padding:10px 16px;border:1px solid #5b574f;border-radius:3px;color:#f1ede4;text-decoration:none;font:500 14px/1 -apple-system,Segoe UI,Helvetica,Arial,sans-serif">${esc(W.openTr)}</a></td></tr>
 <tr><td style="padding:14px 24px 26px;font:400 12px/1.5 -apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#6f6a60">${esc(W.foot)}</td></tr>
@@ -179,8 +159,7 @@ ${pair ? H(W.pairDay(natal.name === 'NATALMARK' ? (LANG === 'es' ? 'Tú' : 'You'
     ...(o ? [W.open.toUpperCase(), openLine, `${openWhy}. ${o.angel}: ${o.office}.`, ''] : []),
     (natal.name === 'NATALMARK' ? W.you : W.youN(natal.name)).toUpperCase(), `${me.grade} · ${me.title}`, me.reason, me.figure, '',
     ...(me.stone.length ? [(natal.name === 'NATALMARK' ? W.stone : W.stoneN(natal.name)).toUpperCase(), ...me.stone, ''] : []),
-    ...(her ? [W.herDay(partner.name).toUpperCase(), `${her.grade} · ${her.title}`, ''] : []),
-    ...(pair ? [W.pairDay(natal.name === 'NATALMARK' ? (LANG === 'es' ? 'Tú' : 'You') : natal.name, partner.name).toUpperCase(), [pair.grade || pair.head, ...pair.today].join(' · '), ...(pair.active.length ? [`${W.pairStill}: ${pair.active.join(' · ')}`] : []), [pair.head, pair.combo].filter(Boolean).join(' · '), ''] : []), app].filter(l => l !== undefined).join('\n');
+    ...(her ? [W.herDay(partner.name).toUpperCase(), `${her.grade} · ${her.title}`, ''] : []), app].filter(l => l !== undefined).join('\n');
   fs.writeFileSync(path.join(OUT, 'letter.html'), html);
   fs.writeFileSync(path.join(OUT, 'letter.txt'), text);
   fs.writeFileSync(path.join(OUT, 'subject.txt'), subject);

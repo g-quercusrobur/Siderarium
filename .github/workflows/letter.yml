@@ -46,7 +46,6 @@ jobs:
         env:
           NATAL_CHART: ${{ secrets.NATAL_CHART }}
           PARTNER_CHART: ${{ secrets.NATAL_CHART_NCP || secrets.PARTNER_CHART }}
-          PAIR_TYPE: ${{ vars.PAIR_TYPE }}
           NEWSLETTER_PLACE: ${{ secrets.NEWSLETTER_PLACE }}
           NEWSLETTER_LANG: ${{ vars.NEWSLETTER_LANG }}
           LETTER_CRON: ${{ github.event.schedule }}
