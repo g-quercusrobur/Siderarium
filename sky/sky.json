@@ -1,0 +1,26 @@
+{
+ "rendered": "2026-12-05 07:29 utc",
+ "targets": [
+  {
+   "name": "rome",
+   "place": "rome",
+   "caption": "Saturday · 5 December 2026 · 08:29 CET · Rome",
+   "figure": "Mars square Uranus",
+   "chord": "Chord D–F · minor third"
+  },
+  {
+   "name": "new-york",
+   "place": "new york",
+   "caption": "Saturday · 5 December 2026 · 02:30 GMT-5 · New York",
+   "figure": "Mars square Uranus",
+   "chord": "Chord D–F · minor third"
+  },
+  {
+   "name": "greenwich",
+   "place": "greenwich",
+   "caption": "Saturday · 5 December 2026 · 07:30 GMT · Greenwich",
+   "figure": "Mars square Uranus",
+   "chord": "Chord D–F · minor third"
+  }
+ ]
+}
