@@ -1,0 +1,26 @@
+{
+ "rendered": "2026-12-06 16:59 utc",
+ "targets": [
+  {
+   "name": "rome",
+   "place": "rome",
+   "caption": "Sunday · 6 December 2026 · 17:59 CET · Rome",
+   "figure": "Mercury trine Neptune",
+   "chord": "Chord G#–C · major third"
+  },
+  {
+   "name": "new-york",
+   "place": "new york",
+   "caption": "Sunday · 6 December 2026 · 12:00 GMT-5 · New York",
+   "figure": "Mercury trine Neptune",
+   "chord": "Chord G#–C · major third"
+  },
+  {
+   "name": "greenwich",
+   "place": "greenwich",
+   "caption": "Sunday · 6 December 2026 · 17:00 GMT · Greenwich",
+   "figure": "Mercury trine Neptune",
+   "chord": "Chord G#–C · major third"
+  }
+ ]
+}
