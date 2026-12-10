@@ -16,7 +16,7 @@
    verdict of each day at noon (time to work, to watch, to shelter). It prints nothing but "built" or the failed step. */
 import fs from 'node:fs';
 import path from 'node:path';
-import { placeOf, fromLocal, chartOf, dueNow, startApp, sentToday, due } from './harness.mjs';
+import { placeOf, fromLocal, chartOf, dueNow, startApp, sentToday, due, inWindow } from './harness.mjs';
 
 const OUT = process.argv[2];
 let step = 'start';
@@ -27,6 +27,8 @@ step = 'place';
 const here = placeOf(process.env.NEWSLETTER_PLACE);
 step = 'clock';
 if (!dueNow(process.env.WEEKLY_CRON, here.tz, { h: 6, m: 0 })) { console.log('weekly: not this run'); process.exit(0); }
+step = 'morning';
+if ((process.env.WEEKLY_CRON || process.env.LETTER_AUTO === 'true') && !inWindow(here.tz, { h: 5, m: 30 }, { h: 9, m: 0 })) { console.log('weekly: too late for this morning'); process.exit(0); }
 step = 'once a week';
 if ((process.env.WEEKLY_CRON || process.env.LETTER_AUTO === 'true') && await sentToday(here.tz)) { console.log('weekly: already sent today'); process.exit(0); }
 step = 'company';

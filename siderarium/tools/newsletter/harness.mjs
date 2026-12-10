@@ -105,6 +105,14 @@ export async function sentToday(tz) {
 /* the run tells the workflow it has a letter to send: the send step runs only then */
 export function due() { if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'due=true\n'); }
 
+/* is it still the letter's morning at the place? GitHub starts its scheduled runs hours late (in December 2026, 9 to
+   16 hours), and a letter for 5:45 that comes at nine at night is worse than none: an automatic start sends only
+   inside its window. a start by hand always sends */
+export function inWindow(tz, from, to) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date()).map(x => [x.type, x.value]));
+  const m = +p.hour * 60 + +p.minute; return m >= from.h * 60 + from.m && m <= to.h * 60 + to.m;
+}
+
 /* the app on a server of this machine only, and a Chrome to read it with */
 export async function startApp() {
   const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.txt': 'text/plain', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' };
