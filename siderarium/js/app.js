@@ -1014,7 +1014,10 @@ Style: discursive prose, dense and exact. Explain each technical term once, brie
       shown.sort((p, q) => q.power - p.power);
       const spans = (st.transitInfo && st.transitInfo.spans) || {}, houses = (st.transitInfo && st.transitInfo.houses) || {};
       const timing = a => { const sp = spans[a.a + '|' + a.b + '|' + a.aspect]; if (!sp) return '';
-        return [sp.exact ? `${i.t(sp.exact.getTime() < st.date.getTime() - 3600e3 ? 'cap.wasExact' : 'cap.exact')} ${timeTag(sp.exact, `${dayIn(sp.exact, tz)}, ${hm(sp.exact)}`)}` : '', sp.leave ? `${i.t('cap.untilOrb')} ${timeTag(sp.leave, dayIn(sp.leave, tz))}` : ''].filter(Boolean).join(' · '); };
+        const now = st.date.getTime(), past = d => d.getTime() < now - 3600e3, at = d => timeTag(d, `${dayIn(d, tz)}, ${hm(d)}`);
+        const turn = sp.turn && Math.abs(sp.turn.at.getTime() - now) < 60 * 864e5 ? `${i.t(past(sp.turn.at) ? 'cap.stoodStill' : 'cap.standsStill')} ${at(sp.turn.at)}, ${i.t('cap.fromExact')(sp.turn.orb.toFixed(1))}` : '';
+        const ex = sp.exact ? `${i.t(past(sp.exact) ? 'cap.wasExact' : 'cap.exact')} ${at(sp.exact)}${past(sp.exact) && sp.next ? ` · ${i.t('cap.again')} ${at(sp.next)}` : ''}` : '';
+        return [turn, ex, sp.leave ? `${i.t('cap.untilOrb')} ${timeTag(sp.leave, dayIn(sp.leave, tz))}` : ''].filter(Boolean).join(' · '); };
       const house = a => houses[a.a] && owner ? `${P(a.a)} ${i.t('cap.inHouseOf')(owner, i.roman(houses[a.a]))}` : '';
       const figLine = f => `${i.cap1(R(f.tone))}: ${f.name === 'setOff' ? `${R('setsOff')} ${natalPt(f.a)} ${A(f.natalAspect)} ${P(f.b)}` : `${R('closes')} ${R('fig.' + f.name)} ${R('with')} ${natalPt(f.a)} ${A(f.natalAspect)} ${P(f.b)}`}`;
       const item = (a, full) => ({ tone: tone(a), name: `${P(a.a)} ${A(a.aspect)} ${natalPt(a.b)}`, n: `${a.orb.toFixed(2)}°`, meta: [[motion(a), full ? timing(a) : '', full ? house(a) : ''].filter(Boolean).join(' · '), ...(full ? (tags.get(a) || []).map(figLine) : [])] });

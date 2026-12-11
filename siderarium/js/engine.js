@@ -248,7 +248,7 @@
       if (k === 'sun') continue;
       const b = B[k];
       if (b.cazimi) ev.push({ type: 'cazimi', planet: k, priority: 80 });
-      if (b.station) ev.push({ type: 'station', planet: k, priority: 60, direction: b.speed < 0 ? 'retrograde' : 'direct' });
+      if (b.station) ev.push({ type: 'station', planet: k, priority: 60, direction: b.turn || (b.speed < 0 ? 'retrograde' : 'direct') });
     }
     const slow = ['jupiter', 'saturn', 'uranus', 'neptune', 'pluto'];
     for (const a of aspects) if (slow.includes(a.a) && slow.includes(a.b) && a.orb < 0.25 && a.n <= 6)
@@ -643,7 +643,8 @@
 
   /* ---------- synastry: the sky of now against a nativity ----------
      Transiting planets to natal planets and angles: Ptolemaic aspects and the quincunx, tight orbs.
-     power = weight × exactness^1.5 × slowness of the transiting planet: a Saturn contact outweighs a Moon contact. */
+     power = weight × exactness^1.5 × slowness of the transiting planet × motion: a Saturn contact outweighs a Moon
+     contact, and a planet standing still within 1.5° of the point weighs most of all (×1.5; applying ×1.15, separating ×0.9) */
   const TRANSIT_ORB = { conjunction: 6, opposition: 6, square: 5, trine: 5, sextile: 3, quincunx: 2 };
   function computeTransits(cur, natal) {
     const out = [];
@@ -664,9 +665,10 @@
         const d1 = sep(a.lon + a.speed / 24, n.lon);
         const applying = Math.abs(d1 - best.asp.angle) < best.orb;
         const exact = 1 - best.orb / best.orbMax;
-        const power = best.asp.weight * Math.pow(exact, 1.5) * (0.35 + 0.65 * slow) * (applying ? 1.15 : 0.9);
+        const still = a.station && best.orb < 1.5;   // standing still on the point: the transit's climax (Morin aph. 1; Leo; Brady)
+        const power = best.asp.weight * Math.pow(exact, 1.5) * (0.35 + 0.65 * slow) * (still ? 1.5 : applying ? 1.15 : 0.9);
         out.push({ a: tk, b: n.key, natal: true, nlon: n.lon, aspect: best.asp.key, n: best.asp.n, k: best.asp.k, nature: best.asp.nature,
-          angle: best.asp.angle, orb: best.orb, orbMax: best.orbMax, exact, applying, power, moon: tk === 'moon' });
+          angle: best.asp.angle, orb: best.orb, orbMax: best.orbMax, exact, applying, still, power, moon: tk === 'moon' });
       }
     }
     return out.sort((x, y) => y.power - x.power);
@@ -957,12 +959,14 @@
       const meanSpeed = 360 / (key === 'mercury' || key === 'venus' ? 365.256 : P.period);
       const retro = speed < 0;
       const station = key !== 'sun' && key !== 'moon' && Math.abs(speed) < 0.12 * meanSpeed;
+      /* the way a stationary planet turns: its motion a few days on, since on the day itself its speed still has the old sign */
+      const turn = station ? (norm180(eclipticOfDate(A.Body[P.body], t.AddDays(5)) - eclipticOfDate(A.Body[P.body], t.AddDays(4))) < 0 ? 'retrograde' : 'direct') : null;
       // slowness drives blur: full when retrograde, ramps in as a direct planet slows toward station
       const slow = retro ? 1 : Math.max(0, Math.min(1, 1 - speed / (0.5 * meanSpeed)));
       const dSun = sep(lon, sunLon);
       const angular = Math.min(sep(lon, ang.asc), sep(lon, ang.asc + 180), sep(lon, ang.mc), sep(lon, ang.mc + 180)) < 5;   // conjunct an angle, by longitude
       B[key] = {
-        key, lon, speed, retro, station, slow: key === 'sun' || key === 'moon' ? 0 : slow,
+        key, lon, speed, retro, station, turn, slow: key === 'sun' || key === 'moon' ? 0 : slow,
         ra, dec, alt: hor.altitude, az: hor.azimuth, H, dsa, p, house: houseIn(cusps, lon), angular,
         sign: signIdx, deg, combust: key !== 'sun' && dSun < 8.5 && dSun >= 0.2833, cazimi: key !== 'sun' && key !== 'moon' && dSun < 0.2833,
         beams: key !== 'sun' && dSun >= 8.5 && dSun < 17,
@@ -1017,34 +1021,34 @@
     return st;
   }
 
-  /* a transit in time: the instant of exactness nearest to now, and the span in orb around it, by stepping the
-     transiting planet's longitude. the Moon is searched over days in minutes; the others over months in hours. */
+  /* a transit in time, as the tradition reads one (Brady: from its first exact touch to its last; Morin, Leo: a planet
+     standing still on the point is its climax). over the run in orb that holds now: every exact pass, the one nearest
+     to now (past or ahead), the last before and the next after, and the point where the planet stood still close to
+     exact without perfecting; the run's ends. the Moon over days in minutes; the others over months in hours */
   function transitSpan(key, targetLon, angle, orbMax, from) {
     const P = C.PLANETS[key]; if (!P || !P.body) return null;
     const moon = key === 'moon', step = moon ? 10 * 60000 : 6 * 3600e3, reach = moon ? 3 * 864e5 : 400 * 864e5;
     const t0 = from.getTime();
     const orbAt = ms => { const lon = eclipticOfDate(A.Body[P.body], A.MakeTime(new Date(ms))); return Math.abs(sep(lon, targetLon) - angle); };
-    let o0 = orbAt(t0), exact = null, best = o0, bestT = t0;
-    // walk outwards from now, both ways, until the orb has grown past its limit on each side; the minimum met is the exactness
-    let enter = null, leave = null;
-    for (let s = 1; s * step <= reach; s++) {
-      const tf = t0 + s * step, of = orbAt(tf);
-      if (of < best) { best = of; bestT = tf; }
-      if (leave === null && of > orbMax) leave = tf;
-      if (leave !== null && bestT < leave) break;
+    // the run: out from now both ways until the orb is passed (or the reach is)
+    let enter = null, leave = null, lo = t0, hi = t0;
+    for (let s = 1; s * step <= reach; s++) { hi = t0 + s * step; if (orbAt(hi) > orbMax) { leave = hi; break; } }
+    for (let s = 1; s * step <= reach; s++) { lo = t0 - s * step; if (orbAt(lo) > orbMax) { enter = lo; break; } }
+    // its low points: an exact pass where the orb reaches nothing, a standstill where it turns back short of it
+    const refine = (a, b) => { for (let k = 0; k < 16; k++) { const m1 = a + (b - a) / 3, m2 = b - (b - a) / 3; if (orbAt(m1) < orbAt(m2)) b = m2; else a = m1; } return (a + b) / 2; };
+    const passes = [], turns = [];
+    let o2 = orbAt(lo), o1 = orbAt(lo + step);
+    for (let t = lo + 2 * step; t <= hi; t += step) {
+      const o0 = orbAt(t);
+      if (o1 <= o2 && o1 < o0) { const tm = refine(t - 2 * step, t), om = orbAt(tm);
+        if (om < 0.05) passes.push(tm); else if (om < Math.min(1.5, orbMax)) turns.push({ at: new Date(tm), orb: om }); }
+      o2 = o1; o1 = o0;
     }
-    for (let s = 1; s * step <= reach; s++) {
-      const tb = t0 - s * step, ob = orbAt(tb);
-      if (ob < best - 1e-6 && (enter === null)) { best = ob; bestT = tb; }
-      if (enter === null && ob > orbMax) enter = tb;
-      if (enter !== null) break;
-    }
-    // refine the minimum to a few minutes by halving around bestT
-    let lo = bestT - step, hi = bestT + step;
-    for (let k = 0; k < 14; k++) { const m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3; if (orbAt(m1) < orbAt(m2)) hi = m2; else lo = m1; }
-    const tm = (lo + hi) / 2;
-    if (orbAt(tm) < Math.min(0.5, orbMax * 0.35)) exact = new Date(tm);
-    return { exact, enter: enter ? new Date(enter) : null, leave: leave ? new Date(leave) : null, orbNow: o0 };
+    const near = arr => arr.reduce((b, x) => b === null || Math.abs(x - t0) < Math.abs(b - t0) ? x : b, null);
+    const ex = near(passes), prev = passes.filter(x => x <= t0).pop(), next = passes.find(x => x > t0);
+    const turn = turns.reduce((b, x) => !b || Math.abs(x.at - t0) < Math.abs(b.at - t0) ? x : b, null);
+    return { exact: ex !== null ? new Date(ex) : null, prev: prev ? new Date(prev) : null, next: next ? new Date(next) : null, passes: passes.map(x => new Date(x)), turn,
+      enter: enter ? new Date(enter) : null, leave: leave ? new Date(leave) : null, orbNow: orbAt(t0) };
   }
   /* Algol, beta Persei, the Demon Star: the head of Medusa in the hand of Perseus. its J2000 place, carried to the
      ecliptic and horizon of the moment; and its light, which fails every 2 d 20 h 49 m when the dimmer companion passes

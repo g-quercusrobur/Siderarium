@@ -1611,7 +1611,12 @@
     const chartName = info.name || '';                    // the chart's own name: the app never assumes whose chart it is
     const own = (k, who) => pr ? i.t('cap.own')(who, pt(k)) : chartName ? i.t('cap.own')(chartName, pt(k)) : `${pt(k)} ${i.t('cap.natalOf')}`;
     const nat = k => own(k, pr && pr.b), mine = k => pr ? i.t('cap.own')(pr.a, P(k)) : P(k);
-    const when = a => { const sp = info.spans[a.a + '|' + a.b + '|' + a.aspect]; if (!sp) return ''; if (sp.exact) { const past = sp.exact.getTime() < state.date.getTime() - 3600e3; return ` · ${i.t(past ? 'cap.wasExact' : 'cap.exact')} ${fmtDay(sp.exact, state.loc)}`; } return sp.leave ? ` · ${i.t('cap.untilOrb')} ${fmtDay(sp.leave, state.loc)}` : ''; };
+    /* the transit's moment that matters now: standing still near the point within a month (its climax), else the exact
+       pass nearest to now, with the next one when the nearest is past; else how long it stays in orb */
+    const when = a => { const sp = info.spans[a.a + '|' + a.b + '|' + a.aspect]; if (!sp) return ''; const now = state.date.getTime(), past = d => d.getTime() < now - 3600e3;
+      if (sp.turn && Math.abs(sp.turn.at.getTime() - now) < 30 * 864e5) return ` · ${i.t(past(sp.turn.at) ? 'cap.stoodStill' : 'cap.standsStill')} ${fmtDay(sp.turn.at, state.loc)}, ${i.t('cap.fromExact')(sp.turn.orb.toFixed(1))}`;
+      if (sp.exact) return ` · ${i.t(past(sp.exact) ? 'cap.wasExact' : 'cap.exact')} ${fmtDay(sp.exact, state.loc)}${past(sp.exact) && sp.next ? ` · ${i.t('cap.again')} ${fmtDay(sp.next, state.loc)}` : ''}`;
+      return sp.leave ? ` · ${i.t('cap.untilOrb')} ${fmtDay(sp.leave, state.loc)}` : ''; };
     const line = a => `${mine(a.a)} ${A(a.aspect)} ${nat(a.b)}`;
     const short = a => pr ? `${line(a)} · ${a.orb.toFixed(1)}°` : `${line(a)} · ${a.orb.toFixed(1)}° ${i.t(a.applying ? 'cap.applying' : 'cap.separating')}`;   // two fixed charts have no applying or separating
     const grade = inter ? inter.grade : 'quiet', stateKey = grade;   // seven steps from deep strife to deep harmony, each its own colour
