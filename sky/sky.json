@@ -1,0 +1,26 @@
+{
+ "rendered": "2026-12-12 10:59 utc",
+ "targets": [
+  {
+   "name": "rome",
+   "place": "rome",
+   "caption": "Saturday · 12 December 2026 · 11:59 CET · Rome",
+   "figure": "Mars triseptile Neptune",
+   "chord": "Chord F minor · C F G#"
+  },
+  {
+   "name": "new-york",
+   "place": "new york",
+   "caption": "Saturday · 12 December 2026 · 05:59 GMT-5 · New York",
+   "figure": "Mercury trine Saturn",
+   "chord": "Chord F minor · C F G#"
+  },
+  {
+   "name": "greenwich",
+   "place": "greenwich",
+   "caption": "Saturday · 12 December 2026 · 10:59 GMT · Greenwich",
+   "figure": "Mercury trine Saturn",
+   "chord": "Chord F minor · C F G#"
+  }
+ ]
+}
