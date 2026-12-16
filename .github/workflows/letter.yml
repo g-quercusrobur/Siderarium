@@ -9,11 +9,12 @@ name: letter
 # print nothing but "built", "sent" or the name of a failed step; nothing is uploaded, nothing is committed. This
 # repository is public and its run logs with it: keep it that way, and never add a step that prints or uploads.
 on:
-  # 5:45 at the letter's place. GitHub's clock is UTC only, so it fires twice and build.mjs lets through only the run
-  # that is 5:45 there today: 04:45 UTC in central European winter time, 03:45 in summer. GitHub may start a run late
+  # the morning at the letter's place. GitHub starts scheduled runs most of a day late (in December 2026, 15 to 21
+  # hours), and by a lag that drifts, so a run at a fixed hour never reaches the morning. it is asked every hour
+  # instead: build.mjs sends from the first run that lands between 5:15 and 8:00 there, and every later run that day
+  # finds the letter sent and stops before Chrome starts. this repository is public: its Actions minutes are free
   schedule:
-    - cron: '45 3 * * *'
-    - cron: '45 4 * * *'
+    - cron: '17 * * * *'
   # started by an outside clock (it passes auto: true, and a letter already sent today is not sent again), or by hand
   workflow_dispatch:
     inputs:

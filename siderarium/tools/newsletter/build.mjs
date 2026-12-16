@@ -25,7 +25,7 @@ process.on('uncaughtException', fail); process.on('unhandledRejection', fail);
 const LANG = process.env.NEWSLETTER_LANG === 'es' ? 'es' : 'en';
 
 /* ---------- places: the app's own gazetteer, read the way the app reads it ---------- */
-import { APP, placeOf, fromLocal, chartOf, dueNow, startApp, sentToday, due, inWindow } from './harness.mjs';
+import { APP, placeOf, fromLocal, chartOf, startApp, sentToday, due, inWindow } from './harness.mjs';
 step = 'natal';
 // without a label the reader's chart is called by a mark the letter turns into "you"
 const natal = chartOf(process.env.NATAL_CHART, 'letter1', 'NATALMARK');
@@ -37,7 +37,6 @@ const here = placeOf(process.env.NEWSLETTER_PLACE);
 /* GitHub's clock knows only UTC: the workflow fires twice, an hour apart, and only the run whose UTC time is 5:45 at the
    letter's place today writes (summer or winter time decides which). a run started by hand always writes */
 step = 'clock';
-if (!dueNow(process.env.LETTER_CRON, here.tz, { h: 5, m: 45 })) { console.log('letter: not this run'); process.exit(0); }
 step = 'morning';
 if ((process.env.LETTER_CRON || process.env.LETTER_AUTO === 'true') && !inWindow(here.tz, { h: 5, m: 15 }, { h: 8, m: 0 })) { console.log('letter: too late for this morning'); process.exit(0); }
 step = 'once a day';

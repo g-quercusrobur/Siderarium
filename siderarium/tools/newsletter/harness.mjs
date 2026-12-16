@@ -73,15 +73,6 @@ export function chartOf(line, id, fallback) {
   return { id, name: label.replace(/[<>&"]/g, '').slice(0, 24), date: date.toISOString(), place: { name: 'birthplace', lat: place.lat, lon: place.lon, tz: place.tz } };
 }
 
-/* the hour the letter is due: GitHub's clock knows only UTC, so a workflow fires once for each of the place's two times
-   of year and only the run whose UTC time is the wanted local time today goes on. a run started by hand always goes */
-export function dueNow(cron, tz, want) {
-  if (!cron) return true;
-  const [mi, hr] = String(cron).trim().split(/\s+/).map(Number), now = new Date();
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), hr, mi))).map(x => [x.type, x.value]));
-  return +p.hour === want.h && +p.minute === want.m;
-}
-
 /* sent already today? GitHub's own schedule is late or skips runs, so a letter may be started by its clock, by an
    outside clock and by hand: any automatic start after the first that sent today stops here. it asks GitHub, with the
    run's own read-only token, for this workflow's runs of the day and looks for one whose send step succeeded. a start

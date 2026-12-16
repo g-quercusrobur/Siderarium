@@ -6,11 +6,10 @@ name: weekly
 # given, the company's founding moment (NATAL_CHART_HDWLLC) are encrypted secrets; the script prints only "built", "sent"
 # or a failed step; nothing is uploaded or committed. The run logs of this public repository are public.
 on:
-  # 6:00 at the place on Mondays: 05:00 UTC in central European winter time, 04:00 in summer. only the run that is 6:00
-  # there writes (weekly.mjs); GitHub may start a run late
+  # Monday morning at the place. GitHub starts scheduled runs most of a day late, so it is asked every hour of Sunday
+  # and Monday: weekly.mjs sends from the first run that lands on a Monday between 5:30 and 9:00 there, once
   schedule:
-    - cron: '0 4 * * 1'
-    - cron: '0 5 * * 1'
+    - cron: '23 * * * 0,1'
   # started by an outside clock (it passes auto: true, and a letter already sent today is not sent again), or by hand
   workflow_dispatch:
     inputs:
