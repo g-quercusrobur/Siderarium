@@ -1,0 +1,26 @@
+{
+ "rendered": "2026-12-19 15:50 utc",
+ "targets": [
+  {
+   "name": "rome",
+   "place": "rome",
+   "caption": "Saturday · 19 December 2026 · 16:50 CET · Rome",
+   "figure": "Sun trine Jupiter",
+   "chord": "Chord C augmented · C E G#"
+  },
+  {
+   "name": "new-york",
+   "place": "new york",
+   "caption": "Saturday · 19 December 2026 · 10:50 GMT-5 · New York",
+   "figure": "Sun trine Jupiter",
+   "chord": "Chord C augmented · C E G#"
+  },
+  {
+   "name": "greenwich",
+   "place": "greenwich",
+   "caption": "Saturday · 19 December 2026 · 15:50 GMT · Greenwich",
+   "figure": "Sun trine Jupiter",
+   "chord": "Chord C augmented · C E G#"
+  }
+ ]
+}
