@@ -1,0 +1,26 @@
+{
+ "rendered": "2026-12-26 20:47 utc",
+ "targets": [
+  {
+   "name": "rome",
+   "place": "rome",
+   "caption": "Saturday · 26 December 2026 · 21:47 CET · Rome",
+   "figure": "Mercury square Neptune",
+   "chord": "Chord A–C · minor third"
+  },
+  {
+   "name": "new-york",
+   "place": "new york",
+   "caption": "Saturday · 26 December 2026 · 15:47 GMT-5 · New York",
+   "figure": "Mercury square Neptune",
+   "chord": "Chord A–C · minor third"
+  },
+  {
+   "name": "greenwich",
+   "place": "greenwich",
+   "caption": "Saturday · 26 December 2026 · 20:47 GMT · Greenwich",
+   "figure": "Mercury square Neptune",
+   "chord": "Chord A–C · minor third"
+  }
+ ]
+}
