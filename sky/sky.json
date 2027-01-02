@@ -1,0 +1,26 @@
+{
+ "rendered": "2027-01-02 11:18 utc",
+ "targets": [
+  {
+   "name": "rome",
+   "place": "rome",
+   "caption": "Saturday · 2 January 2027 · 12:18 CET · Rome",
+   "figure": "Sun conjunction Mercury",
+   "chord": "Chord E–G · minor third"
+  },
+  {
+   "name": "new-york",
+   "place": "new york",
+   "caption": "Saturday · 2 January 2027 · 06:19 GMT-5 · New York",
+   "figure": "Venus square Jupiter",
+   "chord": "Chord E–G · minor third"
+  },
+  {
+   "name": "greenwich",
+   "place": "greenwich",
+   "caption": "Saturday · 2 January 2027 · 11:19 GMT · Greenwich",
+   "figure": "Venus square Jupiter",
+   "chord": "Chord E–G · minor third"
+  }
+ ]
+}
